@@ -1,11 +1,34 @@
 extends Node2D
 const Round = preload("res://round.gd")
-const Ink := Color("#071b22")
-const Paper := Color("#f8f2d5")
-const Mint := Color("#a5e8ad")
-const Light := Color("#8eacac")
-const Yellow := Color("#ffe484")
-const Pool := Color("#0c2a33")
+const PineBend = preload("res://pine_bend.gd")
+const PinePlate = preload("res://art/pine-bend.png")
+const GolferStrip = preload("res://art/golfer.png")
+const Screen := Vector2(960, 560)
+const ArtScale := Screen / PineBend.ART_SIZE
+const CourseArtwork := Rect2(561, 0, 1111, 941)
+const ShotArtwork := Rect2(31, 348, 505, 297)
+const IllustratedMap := Rect2(CourseArtwork.position * ArtScale, CourseArtwork.size * ArtScale)
+const IllustratedShot := Rect2(17, 185, 292, 202)
+const IllustratedInk := Color("#191a17")
+const IllustratedPaper := Color("#f6e6c3")
+const IllustratedEdge := Color("#9b8c70")
+const IllustratedClub := Rect2(17, 431, 140, 50)
+const IllustratedSwing := Rect2(165, 431, 144, 50)
+const IllustratedMeter := Rect2(20, 402, 283, 17)
+const IllustratedSound := Rect2(225, 20, 81, 24)
+const SwingFrames := [
+	Rect2(95, 105, 410, 590), Rect2(610, 8, 290, 686),
+	Rect2(1180, 115, 425, 580), Rect2(1645, 56, 388, 640)
+]
+const FeetOffsets := [100.0, 127.0, 84.0, 275.0]
+const InkCourse = preload("res://ink_course.gd")
+const MapArt := Rect2(509,106,403,389)
+const Ink := Color("#141719")
+const Paper := Color("#f2f0e9")
+const Mint := Color("#b5d968")
+const Light := Color("#b0b5b5")
+const Yellow := Color("#bddb6b")
+const Pool := Color("#24282a")
 const Track := Rect2(498,74,426,456)
 const View := Rect2(37,222,433,169)
 const SwingButton := Rect2(248,448,222,51)
@@ -17,6 +40,8 @@ const WorldOrigin := Vector2(711,105)
 var g = Round.new()
 var font: Font = ThemeDB.fallback_font
 var stage := Node2D.new()
+var painted_hole := -1
+var course_texture: ImageTexture
 var clock := 0.0
 var footsteps := AudioStreamPlayer.new()
 var sounds := {}
@@ -109,25 +134,29 @@ func _input(event: InputEvent) -> void:
 			KEY_LEFT: g.rotate_aim(-0.065)
 			KEY_RIGHT: g.rotate_aim(0.065)
 			KEY_ESCAPE:
-				if g.state == Round.METER:
-					g.state = Round.AIM
-					g.message = "Swing cancelled. Aim and try again."
+				g.cancel_swing()
 
 func tap(point: Vector2) -> void:
-	if SoundButton.grow(7).has_point(point):
+	var illustrated: bool = g.hole_index == 0
+	var sound := IllustratedSound if illustrated else SoundButton.grow(5)
+	var swing := IllustratedSwing if illustrated else SwingButton
+	var club := IllustratedClub if illustrated else ClubButton
+	var meter := IllustratedMeter if illustrated else Meter
+	var map := IllustratedMap if illustrated else Track
+	if sound.grow(2).has_point(point):
 		g.muted = not g.muted
 		_prefs()
-	elif SwingButton.grow(2).has_point(point):
+	elif swing.grow(2).has_point(point):
 		g.swing_button()
-	elif ClubButton.has_point(point):
+	elif club.has_point(point):
 		g.cycle_club()
-	elif g.state == Round.METER and Meter.grow(9).has_point(point):
+	elif g.state in [Round.METER, Round.STRIKE_READY] and meter.grow(9).has_point(point):
 		g.swing_button()
-	elif Track.has_point(point):
-		g.set_aim((point-WorldOrigin)/Scale)
+	elif map.has_point(point):
+		g.set_aim(PineBend.art_to_world(point / ArtScale) if illustrated else (point - WorldOrigin) / Scale)
 
 func world(p: Vector2) -> Vector2:
-	return WorldOrigin+p*Scale
+	return PineBend.world_to_art(p) * ArtScale if g.hole_index == 0 else WorldOrigin + p * Scale
 
 func text(where: Vector2, s: String, size: int, tint: Color = Paper) -> void:
 	draw_string(font,where,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,tint)
@@ -144,7 +173,7 @@ func panel(n: CanvasItem, r: Rect2, fill: Color, edge: Color, cr: int = 12) -> v
 	n.draw_style_box(style,r)
 
 func framed(n: CanvasItem, r: Rect2, fill: Color) -> void:
-	panel(n,r,fill,Color("#395557"))
+	panel(n,r,fill,Color("#4a4e4d"))
 
 func ellipse(n: CanvasItem, at: Vector2, radius: Vector2, tint: Color, jitter: float = 0.0) -> void:
 	var ring := PackedVector2Array()
@@ -155,95 +184,48 @@ func ellipse(n: CanvasItem, at: Vector2, radius: Vector2, tint: Color, jitter: f
 	n.draw_colored_polygon(ring,tint)
 
 func _scenery() -> void:
+	if g.hole_index == 0:
+		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
+		stage.draw_texture_rect_region(PinePlate, IllustratedMap, CourseArtwork)
+		panel(stage, Rect2(5, 5, 315, 550), IllustratedInk, IllustratedEdge, 10)
+		panel(stage, IllustratedShot, IllustratedInk, IllustratedEdge, 4)
+		stage.draw_texture_rect_region(PinePlate, IllustratedShot.grow(-2), ShotArtwork)
+		return
 	stage.draw_rect(Rect2(0,0,960,560),Ink)
 	for j in range(28):
-		stage.draw_rect(Rect2(0,j*20,960,20),Ink.lerp(Color("#12383a"),float(j)/56))
-	stage.draw_rect(Rect2(23,68,914,1),Color("#527675"))
-	framed(stage,Rect2(37,80,433,126),Color("#0c252c"))
-	framed(stage,View,Color("#17363d"))
-	framed(stage,Track,Color("#0e2930"))
+		stage.draw_rect(Rect2(0,j*20,960,20),Ink.lerp(Color("#25282b"),float(j)/56))
+	stage.draw_rect(Rect2(23,68,914,1),Color("#484d4d"))
+	framed(stage,Rect2(37,80,433,126),Color("#1f2224"))
+	framed(stage,View,Color("#323636"))
+	framed(stage,Track,Color("#212426"))
+	if g.hole_index != painted_hole:
+		course_texture = InkCourse.paint(g, MapArt, WorldOrigin, Scale)
+		painted_hole = g.hole_index
+	stage.draw_texture_rect(course_texture, MapArt, false)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 821+g.hole_index*841
-	var themes := [
-		[Color("#183e3b"),Color("#245349"),Color("#437955"),Color("#7baa5c"),Color("#91be68")],
-		[Color("#0c3b45"),Color("#1a5660"),Color("#477b61"),Color("#85a95c"),Color("#9eba6a")],
-		[Color("#4b3736"),Color("#624c44"),Color("#677753"),Color("#879254"),Color("#9eab61")]
-	]
-	var c: Array = themes[g.hole_index]
-	var band := Rect2(509,106,403,389)
-	stage.draw_rect(band,c[0])
-	for j in range(73):
-		var x := rng.randf_range(band.position.x+8,band.end.x-8)
-		var y := rng.randf_range(band.position.y+8,band.end.y-8)
-		var col: Color = c[1] if j%3 == 0 else c[0].lightened(0.09)
-		stage.draw_line(Vector2(x-6,y),Vector2(x+5,y+1),col,1.2)
-	for layer in range(3):
-		var left := PackedVector2Array()
-		var rgt := PackedVector2Array()
-		var widen := [20.0,10.0,0.0][layer] as float
-		var start := (g.hole()["route"] as Array).front() as Vector3
-		var end := (g.hole()["route"] as Array).back() as Vector3
-		for i in range(96):
-			var y := lerpf(start.y,end.y,i/95.0)
-			var half := g.corridor(y)
-			var tip: float = smoothstep(0.0,0.07,i/95.0)*smoothstep(0.0,0.07,1.0-i/95.0)
-			var w := (half.y+widen)*lerpf(0.24,1.0,tip)
-			var wav := sin(i*0.7)*1.4 + cos(i*0.31)
-			left.push_back(world(Vector2(half.x-w+wav,y)))
-			rgt.push_back(world(Vector2(half.x+w+wav,y)))
-		rgt.reverse()
-		left.append_array(rgt)
-		stage.draw_colored_polygon(left,c[2+layer%2] if layer < 2 else c[4])
-	# Fine fairway mowing stripes are synthetic geometry, clipped to the fairway width.
-	for j in range(22):
-		var y := 40.0+j*20
-		var strip := g.corridor(y)
-		if strip.y < 8.0:
-			continue
-		stage.draw_line(world(Vector2(strip.x-strip.y*0.82,y)),world(Vector2(strip.x+strip.y*0.82,y)),Color(0.83,0.94,0.49,0.15),1.5)
-	var pin: Vector2 = g.cup()
-	ellipse(stage,world(pin)+Vector2(1,2),Vector2(24,23)*Scale,Color("#537a49"),0.10)
-	ellipse(stage,world(pin),Vector2(22,21)*Scale,Color("#a3cd73"),0.10)
-	ellipse(stage,world(pin)+Vector2(4,0),Vector2(16,13)*Scale,Color(0.85,0.96,0.61,0.20),0.09)
-	for shape: Vector4 in g.hole()["water"]:
-		var at := world(Vector2(shape.x,shape.y))
-		var edges := Vector2(shape.z,shape.w)*Scale
-		ellipse(stage,at,edges+Vector2(5,3),Color("#163e43"))
-		ellipse(stage,at,edges,Color("#22768a"))
-		ellipse(stage,at+Vector2(2,-2),edges*0.91,Color("#1d576d"))
-		for j in range(18):
-			var p := at+Vector2(rng.randf_range(-0.65,0.65),rng.randf_range(-0.65,0.65))*edges
-			stage.draw_line(p,p+Vector2(rng.randf_range(3,11),0),Color(0.57,0.86,0.85,0.27),1)
-	for shape: Vector4 in g.hole()["sand"]:
-		var at := world(Vector2(shape.x,shape.y))
-		var r := Vector2(shape.z,shape.w)*Scale
-		ellipse(stage,at+Vector2(1,2),r+Vector2(2,2),Color("#937d4f"))
-		ellipse(stage,at,r,Color("#e6ce86"))
-		for j in range(11):
-			var p := at+Vector2(rng.randf_range(-0.58,0.56),rng.randf_range(-0.62,0.57))*r
-			stage.draw_line(p,p+Vector2(2,0),Color("#be9e60"),1)
-	# Tree clusters keep landing areas clean while framing the fairway.
-	var tree_dark: Color = c[1].darkened(0.33)
-	var tree_light: Color = c[2].lightened(0.05)
-	for _i in range(315):
-		var p := Vector2(rng.randf_range(-111,111),rng.randf_range(28,466))
-		if g.surface(p) != "Rough" or p.distance_to(pin)<27:
-			continue
-		var row := g.corridor(p.y)
-		if row.y>0 and absf(p.x-row.x)<row.y+8:
-			continue
-		if sin(p.x/13.3)+cos(p.y/26.0)<-0.75:
-			continue
-		var t := world(p)
-		var b := rng.randf_range(3.1,8.7)
-		stage.draw_colored_polygon(PackedVector2Array([t+Vector2(b*.9,2),t+Vector2(0,-b*1.9),t+Vector2(-b,1)]),tree_dark)
-		stage.draw_colored_polygon(PackedVector2Array([t+Vector2(0,-b*1.55),t+Vector2(-b*.67,0),t+Vector2(b*.18,-b*.10)]),tree_light)
-	var tee := world(g.hole()["tee"])
-	ellipse(stage,tee,Vector2(26,8),Color("#63884c"))
-	for x in [-1,1]:
-		stage.draw_circle(tee+Vector2(x*11,0),2,Yellow)
+	rng.seed = 821 + g.hole_index * 841
+	for y in range(125, 491, 11):
+		for x in range(520, 903, 12):
+			var foot := Vector2(x, y) + Vector2(rng.randf_range(-3, 3), rng.randf_range(-2, 2))
+			var height := rng.randf_range(11, 25)
+			if foot.y - height < MapArt.position.y or rng.randf() < 0.21:
+				continue
+			var can_plant := true
+			for sample: Vector2 in [foot, foot + Vector2(-height * 0.4, -4),
+					foot + Vector2(height * 0.4, -4), foot - Vector2(0, height)]:
+				if g.surface((sample - WorldOrigin) / Scale) not in ["Rough", "Out of bounds"]:
+					can_plant = false
+					break
+			if can_plant:
+				InkCourse.pine(stage, foot, height, rng.randf_range(-2, 2), rng.randf_range(0, 0.26))
 
 func _draw() -> void:
+	if g.hole_index == 0:
+		_draw_illustrated()
+		_draw_course()
+		if g.state == Round.HOLED:
+			_draw_score()
+		return
 	text(Vector2(37,55),"TOUCH FAIRWAYS",28)
 	text(Vector2(326,54),"QUICK ROUND",13,Mint)
 	right(Vector2(922,55),"SOUND OFF" if g.muted else "SOUND ON",14,Light)
@@ -265,6 +247,22 @@ func _draw() -> void:
 		_draw_score()
 
 func _draw_course() -> void:
+	var illustrated: bool = g.hole_index == 0
+	var bounds := IllustratedMap if illustrated else Track
+	var water: Array = [] if illustrated else g.hole()["water"]
+	if illustrated:
+		for i in range(12):
+			var at := Vector2(1367 + sin(i * 3.13 + 0.4) * 70, 360 + i * 13) * ArtScale
+			draw_line(at, at + Vector2(8 + 3 * sin(clock * 2 + i), 0),
+				Color(0.72, 0.89, 1.0, 0.09 + 0.08 * sin(clock * 1.4 + i)), 1.0, true)
+	for shape: Vector4 in water:
+		var center := world(Vector2(shape.x, shape.y))
+		var radii := Vector2(shape.z, shape.w) * Scale
+		for i in range(13):
+			var phase := clock * 0.6 + i * 1.94
+			var ripple := center + Vector2(sin(i * 2.45) * 0.48, cos(i * 1.31) * 0.77) * radii
+			draw_line(ripple, ripple + Vector2(4 + sin(phase) * 3, 0),
+				Color(0.67, 0.85, 1.0, 0.14 + 0.13 * sin(phase)), 1.0, true)
 	var pin := world(g.cup())
 	draw_circle(pin+Vector2(0,1),4.2,Ink)
 	draw_line(pin,pin-Vector2(0,19),Paper,2,true)
@@ -276,45 +274,129 @@ func _draw_course() -> void:
 		var ghost := world(finish)
 		for i in range(1,26):
 			var p := ground.lerp(ghost,float(i)/26)
-			if Track.grow(-6).has_point(p):
-				draw_circle(p,1.4,Color(1,1,.81,.63))
-		if Track.grow(-9).has_point(ghost):
-			draw_arc(ghost,6.0,0,TAU,24,Yellow,1.4,true)
+			if bounds.grow(-6).has_point(p):
+				draw_circle(p,1.4,Color(0.15, 0.23, 0.14, 0.77))
+		if bounds.grow(-9).has_point(ghost):
+			draw_arc(ghost,6.0,0,TAU,24,Ink,1.4,true)
 	elif g.state == Round.FLIGHT or g.state == Round.ROLL:
 		for i in range(1,17):
 			var p := world(g.shot_start.lerp(g.ball,float(i)/17))
-			if Track.grow(-8).has_point(p):
+			if bounds.grow(-8).has_point(p):
 				draw_circle(p,1.5,Color(1,1,0.84,0.30))
 	if g.state != Round.HOLED and g.state != Round.ROUND_DONE:
 		draw_circle(ground+Vector2(1.4,1.8),4.4,Color(0.02,0.07,0.05,.63))
 		var lift: float = minf(34,g.height*0.84)
 		draw_circle(ground-Vector2(0,lift),5.2 if lift>0 else 4.2,Paper)
 		draw_circle(ground-Vector2(0,lift)-Vector2(1,1),1.5,Color.WHITE)
+	if illustrated:
+		return
 	text(Vector2(519,518),"⦿  ball    ·    ▲  pin",13,Light)
 	right(Vector2(909,518),("PUTTING" if g.club == 3 else "STROKE PLAY"),13,Light)
 
+func _draw_illustrated() -> void:
+	var dark := IllustratedInk
+	var ivory := IllustratedPaper
+	var edge := IllustratedEdge
+	text(Vector2(18, 37), ProjectSettings.get_setting("application/config/name").to_upper(), 21, ivory)
+	draw_line(Vector2(19, 52), Vector2(306, 52), edge, 1)
+	draw_line(Vector2(19, 52), Vector2(107, 52), Mint, 2)
+	right(Vector2(305, 36), "SOUND OFF" if g.muted else "SOUND ON", 11, ivory)
+	panel(self, Rect2(16, 69, 294, 102), dark, edge)
+	text(Vector2(27, 93), "HOLE %02d / %02d" % [g.hole_index + 1, Round.HOLES.size()], 14, Mint)
+	text(Vector2(27, 124), g.hole()["name"], 25, ivory)
+	text(Vector2(27, 153), "PAR %d   STROKES %d" % [g.hole()["par"], g.strokes], 13, ivory)
+	right(Vector2(297, 106), "%d yd" % roundi(g.distance()), 24, ivory)
+	right(Vector2(297, 129), g.surface(g.ball).to_upper(), 12, Mint)
+	right(Vector2(297, 153), "WIND %d mph" % roundi(g.wind().length()), 12, ivory)
+	var wind_direction: Vector2 = g.wind().normalized()
+	var wind_tail := Vector2(210, 149)
+	var wind_tip := wind_tail + wind_direction * 12
+	draw_line(wind_tail, wind_tip, Mint, 1.5, true)
+	draw_line(wind_tip, wind_tip - wind_direction.rotated(0.65) * 4, Mint, 1.5, true)
+	draw_line(wind_tip, wind_tip - wind_direction.rotated(-0.65) * 4, Mint, 1.5, true)
+	draw_rect(Rect2(20, 188, 92, 21), Color(0.07, 0.07, 0.06, 0.83))
+	text(Vector2(26, 203), "GREEN SIDE" if g.club == 3 else "SHOT VIEW", 11, ivory)
+
+	var time: float = g.swing_time if g.state in [Round.FLIGHT, Round.ROLL] else 0.0
+	var frame := 0
+	if time >= 0.46 and g.club != 3:
+		frame = 3
+	elif time >= 0.39:
+		frame = 2 if g.club != 3 else 0
+	elif g.club != 3 and ((g.state == Round.METER and g.meter() >= 0.09) or g.state == Round.STRIKE_READY):
+		frame = 1
+	var source: Rect2 = SwingFrames[frame]
+	var size := source.size * 0.245
+	var feet := Vector2(118, 370)
+	var tilt := 0.0
+	if frame == 1:
+		if g.state == Round.METER:
+			tilt = lerpf(0.07, -0.08, g.meter())
+		else:
+			var returning := 1.0 - clampf(g.contact_offset() / maxf(g.locked_cursor, 0.001), 0.0, 1.0)
+			tilt = lerpf(lerpf(0.07, -0.08, g.locked_cursor), 0.12, returning)
+	draw_set_transform(feet, tilt)
+	draw_texture_rect_region(GolferStrip, Rect2(-Vector2(FeetOffsets[frame] * 0.245, size.y), size), source)
+	draw_set_transform(Vector2.ZERO)
+	if time < 0.72:
+		var flight := maxf(0.0, time - 0.39)
+		var ball := Vector2(209, 363) + Vector2(flight * 190, 0 if g.club == 3 else -sin(flight * 3.3) * 36)
+		draw_circle(ball, 4, Ink)
+		draw_circle(ball, 3.2, ivory)
+
+	_draw_swing_meter(IllustratedMeter, dark, Color("#53514a"), Mint)
+
+	panel(self, IllustratedClub, dark, edge)
+	text(Vector2(32, 450), "CLUB", 11, Mint)
+	text(Vector2(32, 471), Round.CLUBS[g.club]["name"], 20, ivory)
+	var action := "SWING"
+	match g.state:
+		Round.METER: action = "LOCK POWER"
+		Round.STRIKE_READY: action = "STRIKE"
+		Round.HOLED: action = "NEXT HOLE"
+		Round.FLIGHT, Round.ROLL: action = "IN PLAY"
+	panel(self, IllustratedSwing, Color("#eed9a4") if action != "IN PLAY" else edge, ivory)
+	var width := font.get_string_size(action, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	text(IllustratedSwing.get_center() + Vector2(-width / 2, 6), action, 18, Ink)
+	draw_rect(Rect2(17, 485, 292, 64), dark)
+	var status := TextLine.new()
+	status.add_string(g.message, font, 13)
+	if status.get_line_width() > 275:
+		status.clear()
+		status.add_string(g.message, font, 11)
+	status.draw(get_canvas_item(), Vector2(24, 494), ivory)
+	if g.best > 0:
+		right(Vector2(304, 538), "BEST %d STROKES" % g.best, 12, ivory)
+
 func _draw_golfer() -> void:
-	# Code-drawn landscape and golfer. There are no image/sprite assets.
+	# Procedural golfer and scenery for holes that use the original renderer.
 	var putt: bool = g.club == 3
-	var t: float = g.swing_time if g.state in [Round.SWING,Round.FLIGHT,Round.ROLL] else 0.0
+	var t: float = g.swing_time if g.state in [Round.FLIGHT, Round.ROLL] else 0.0
 	var p := View.position+Vector2(3,3)
-	draw_rect(Rect2(p,View.size-Vector2(6,6)),Color("#72a9b7") if not putt else Color("#426e68"))
+	draw_rect(Rect2(p,View.size-Vector2(6,6)),Color("#dedbd0") if not putt else Color("#b4b3a8"))
 	for i in range(20):
-		draw_rect(Rect2(p+Vector2(0,i*4),Vector2(View.size.x-6,4)),Color("#3d687f").lerp(Color("#96c1bb"),i/21.0))
-	ellipse(self,p+Vector2(349,28),Vector2(16,16),Color("#f6dfa1"))
-	draw_colored_polygon(PackedVector2Array([p+Vector2(0,88),p+Vector2(55,50),p+Vector2(91,66),p+Vector2(158,42),p+Vector2(229,64),p+Vector2(276,55),p+Vector2(332,77),p+Vector2(427,41),p+Vector2(427,107),p+Vector2(0,107)]),Color("#416e6e"))
-	draw_colored_polygon(PackedVector2Array([p+Vector2(0,101),p+Vector2(70,80),p+Vector2(133,98),p+Vector2(185,68),p+Vector2(246,90),p+Vector2(326,71),p+Vector2(427,92),p+Vector2(427,163),p+Vector2(0,163)]),Color("#689356"))
-	draw_rect(Rect2(p+Vector2(0,105),Vector2(427,58)),Color("#80a962") if putt else Color("#678c52"))
+		draw_rect(Rect2(p+Vector2(0,i*4),Vector2(View.size.x-6,4)),Color("#c5c3b9").lerp(Color("#e9e6db"),i/21.0))
+	ellipse(self,p+Vector2(349,28),Vector2(16,16),Color("#f2efe5"))
+	draw_colored_polygon(PackedVector2Array([p+Vector2(0,88),p+Vector2(55,50),p+Vector2(91,66),p+Vector2(158,42),p+Vector2(229,64),p+Vector2(276,55),p+Vector2(332,77),p+Vector2(427,41),p+Vector2(427,107),p+Vector2(0,107)]),Color("#80827c"))
+	draw_colored_polygon(PackedVector2Array([p+Vector2(0,101),p+Vector2(70,80),p+Vector2(133,98),p+Vector2(185,68),p+Vector2(246,90),p+Vector2(326,71),p+Vector2(427,92),p+Vector2(427,163),p+Vector2(0,163)]),Color("#a7a89e"))
+	draw_rect(Rect2(p+Vector2(0,105),Vector2(427,58)),Color("#a6bf66") if putt else Color("#c3c2b4"))
 	for i in range(6):
 		draw_line(p+Vector2(0,108+i*8),p+Vector2(427,103+i*8),Color(0.72,0.85,.46,.18),2)
+	for i in range(18):
+		var x := 9 + i * 24
+		var height := 12 + 10 * absf(sin(i * 2.34))
+		InkCourse.pine(self, p + Vector2(x, 105), height, sin(clock * 1.7 + i) * 1.1, 0.33)
+	for i in range(175):
+		var at := p + Vector2(7 + fposmod(i * 73.17, 406), 111 + fposmod(i * 13.21, 49))
+		draw_line(at, at + Vector2(4, -1.6), Color(0.21, 0.22, 0.20, 0.22), 0.8, true)
 	var foot := p+Vector2(151,151)
 	var swing := 0.0
-	if t <= .27:
-		swing = -1.04*smoothstep(0.0,.27,t)
-	elif t <= .39:
-		swing = -1.04*(1-smoothstep(.27,.39,t))
-	else:
-		swing = (0.60 if putt else 1.45)*smoothstep(.39,.69,t)
+	if not putt and g.state == Round.METER:
+		swing = -1.04 * g.meter()
+	elif g.state == Round.STRIKE_READY:
+		swing = -1.04 * maxf(0.0, g.contact_offset())
+	elif t >= Round.CONTACT_TIME:
+		swing = (0.60 if putt else 1.45) * smoothstep(Round.CONTACT_TIME, .69, t)
 	var hip := foot+Vector2(0,-35)
 	var shoulder := foot+Vector2(9,-68)+Vector2(sin(swing)*8,absf(swing)*-2)
 	var knee_a := foot+Vector2(-9,-15)
@@ -324,22 +406,25 @@ func _draw_golfer() -> void:
 	var grip := foot+Vector2(25,-38)+Vector2(sin(swing)*13,-absf(swing)*17)
 	var club_head := grip+(local_ball-(foot+Vector2(25,-38))).rotated(-swing*1.72)
 	ellipse(self,foot+Vector2(14,0),Vector2(41,5),Color(0.09,0.23,.12,.30))
-	var trousers := Color("#203c55")
-	var plum := Color("#204d5a")
+	var trousers := Color("#555751")
+	var plum := Color("#797a70")
 	draw_polyline(PackedVector2Array([foot+Vector2(-15,0),knee_a,hip]),trousers,10,true)
 	draw_polyline(PackedVector2Array([hip,knee_b,foot+Vector2(21,0)]),plum,10,true)
 	draw_line(foot+Vector2(-19,0),foot+Vector2(-10,0),Paper,5,true)
 	draw_line(foot+Vector2(18,0),foot+Vector2(27,0),Paper,5,true)
-	draw_colored_polygon(PackedVector2Array([hip+Vector2(-9,5),hip+Vector2(11,3),shoulder+Vector2(10,-3),shoulder+Vector2(-9,-8)]),Color("#ffcb73"))
-	draw_line(shoulder+Vector2(-4,-5),head,Color("#e1a47a"),7,true)
-	draw_circle(head,10,Color("#f2b981"))
+	draw_colored_polygon(PackedVector2Array([hip+Vector2(-9,5),hip+Vector2(11,3),shoulder+Vector2(10,-3),shoulder+Vector2(-9,-8)]),Color("#386994"))
+	draw_line(shoulder+Vector2(-4,-5),head,Color("#aaa08e"),7,true)
+	draw_circle(head,10,Color("#c8beac"))
+	for i in range(7):
+		var at := hip.lerp(shoulder, i / 7.0)
+		draw_line(at + Vector2(-6, 1), at + Vector2(6, -3), Color(0.08, 0.14, 0.18, 0.42), 0.8, true)
 	draw_rect(Rect2(head-Vector2(9,10),Vector2(19,4)),Paper)
 	draw_line(head+Vector2(0,-6),head+Vector2(15,-4),Paper,3)
 	draw_circle(head+Vector2(6,0),1.25,Ink)
 	var elbow := shoulder+Vector2(13,14)+Vector2(swing*-8,-absf(swing)*6)
-	draw_polyline(PackedVector2Array([shoulder,elbow,grip]),Color("#e6a979"),7,true)
+	draw_polyline(PackedVector2Array([shoulder,elbow,grip]),Color("#a79d8d"),7,true)
 	draw_circle(grip,4,Paper)
-	draw_line(grip,club_head,Color("#293945"),2.5,true)
+	draw_line(grip,club_head,Color("#383a39"),2.5,true)
 	draw_line(club_head-Vector2(2,0),club_head+Vector2(6,1),Ink,4,true)
 	if t < .39:
 		draw_circle(local_ball,3,Paper)
@@ -351,27 +436,50 @@ func _draw_golfer() -> void:
 		draw_colored_polygon(PackedVector2Array([p+Vector2(345,102),p+Vector2(366,108),p+Vector2(345,115)]),Color("#e17764"))
 	text(p+Vector2(11,19),"GREEN SIDE" if putt else "SHOT VIEW",13,Ink)
 
+func _draw_swing_meter(rect: Rect2, background: Color, track: Color, cursor: Color) -> void:
+	draw_rect(rect.grow(3), background)
+	var slots := floori(rect.size.x / 6.0)
+	for i in range(slots):
+		var slot_w := rect.size.x / slots
+		draw_rect(Rect2(rect.position + Vector2(i * slot_w, 0), Vector2(slot_w - 2, rect.size.y)), track)
+	var y := rect.get_center().y
+	if g.club == 3:
+		var amount: float = g.meter() if g.state == Round.METER else g.power if g.state == Round.ROLL else 0.0
+		draw_rect(Rect2(rect.position, Vector2(rect.size.x * amount, rect.size.y)), cursor.darkened(0.16))
+		var target := rect.position.x + rect.size.x * float(g.advice())
+		draw_line(Vector2(target, rect.position.y-2), Vector2(target, rect.end.y+2), Color.WHITE, 2.5)
+		return
+	var travel := rect.size.x * 0.76
+	var tick := rect.position.x + travel + 1.0
+	var offset := 0.0
+	if g.state == Round.METER:
+		offset = g.meter()
+	elif g.state in [Round.STRIKE_READY, Round.FLIGHT, Round.ROLL]:
+		offset = g.contact_offset() if g.state == Round.STRIKE_READY or g.meter_time > 0.0 else 0.0
+	var x := tick - travel * offset
+	var window := travel * Round.CONTACT_WINDOW
+	draw_rect(Rect2(tick-window, rect.position.y, window*2.0, rect.size.y), cursor.darkened(0.64))
+	if g.state in [Round.STRIKE_READY, Round.FLIGHT, Round.ROLL]:
+		var locked: float = g.locked_cursor
+		draw_rect(Rect2(tick-travel*locked-1, rect.position.y+3, 2, rect.size.y-6), cursor.darkened(0.28))
+	draw_line(Vector2(tick, rect.position.y-2), Vector2(tick, rect.end.y+2), Color.WHITE, 2.5)
+	draw_colored_polygon(PackedVector2Array([Vector2(x-5,y+8), Vector2(x+5,y+8), Vector2(x,y+1)]), cursor)
+	draw_colored_polygon(PackedVector2Array([Vector2(x-5,y-8), Vector2(x+5,y-8), Vector2(x,y-1)]), cursor)
+
 func _draw_controls() -> void:
-	draw_rect(Meter,Color("#17383f"))
-	for i in range(50):
-		draw_rect(Rect2(Meter.position+Vector2(i*8.65,2),Vector2(6.5,14)),Color("#355a56"))
-	var marker: float = g.advice()*Meter.size.x
-	draw_rect(Rect2(Meter.position+Vector2(marker-1,0),Vector2(3,18)),Paper)
-	var amount: float = g.meter() if g.state == Round.METER else g.power if g.state in [Round.SWING,Round.FLIGHT,Round.ROLL] else 0.0
-	if amount > 0:
-		draw_rect(Rect2(Meter.position,Vector2(Meter.size.x*amount,18)),Color(0.96,0.74,0.31,0.78))
-		draw_line(Meter.position+Vector2(marker,0),Meter.position+Vector2(marker,18),Paper,2)
-	panel(self,ClubButton,Pool,Color("#527b71"))
+	_draw_swing_meter(Meter, Color("#252829"), Color("#454a49"), Yellow)
+	panel(self,ClubButton,Pool,Color("#62675d"))
 	text(ClubButton.position+Vector2(14,20),"CLUB  /  TAP TO CHANGE",11,Mint)
 	text(ClubButton.position+Vector2(14,42),str(Round.CLUBS[g.club]["name"]),19)
-	var enabled: bool = g.state in [Round.AIM,Round.METER,Round.HOLED,Round.ROUND_DONE]
-	panel(self,SwingButton,Yellow if enabled else Color("#355351"),Color("#a99059") if enabled else Color("#527468"))
+	var enabled: bool = g.state in [Round.AIM,Round.METER,Round.STRIKE_READY,Round.HOLED,Round.ROUND_DONE]
+	panel(self,SwingButton,Yellow if enabled else Color("#355351"),Color("#92ae4f") if enabled else Color("#527468"))
 	var action := "SWING"
 	match g.state:
 		Round.METER: action = "LOCK POWER"
+		Round.STRIKE_READY: action = "STRIKE"
 		Round.HOLED: action = "NEXT HOLE"
 		Round.ROUND_DONE: action = "PLAY AGAIN"
-		Round.SWING, Round.FLIGHT, Round.ROLL: action = "IN PLAY"
+		Round.FLIGHT, Round.ROLL: action = "IN PLAY"
 	var sz := font.get_string_size(action,HORIZONTAL_ALIGNMENT_LEFT,-1,22)
 	text(SwingButton.get_center()+Vector2(-sz.x/2,8),action,22,Ink if enabled else Mint)
 	text(Vector2(37,523),g.message,14,Paper)
@@ -379,7 +487,7 @@ func _draw_controls() -> void:
 		right(Vector2(470,547),"BEST  %d STROKES" % g.best,12,Light)
 
 func _draw_score() -> void:
-	panel(self,Rect2(518,146,386,283),Color("#0a2229"),Color("#9bbe87"),18)
+	panel(self,Rect2(518,146,386,283),Color("#1b1e20"),Color("#9bbe87"),18)
 	text(Vector2(542,181),g.message.to_upper(),24,Yellow)
 	text(Vector2(542,208),"SCORECARD",14,Mint)
 	var total := 0

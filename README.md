@@ -8,7 +8,7 @@ An original, offline, three-hole casual golf game, built in Godot 4.7.2. The sup
 - Finish the three holes for a scorecard. The best complete round and sound preference stay on the device.
 - Desktop: Space, C and the left/right arrows can replace the swing, club and aim controls.
 
-The course polygons, greens, sand, water, trees, keyframed golfer, club, shot trail, overlays and audio samples are generated in code. The launcher icon is SVG geometry. There are no downloaded images, sound files, external links, advertisements, multiplayer services or account sign-ins.
+Pine Bend uses the approved illustrated course and a separate four-pose golfer atlas in art/. pine_bend.gd maps the illustration to playable yards and traces its painted lies. Godot draws the moving flag, water highlights, ball, aim markers and interactive controls. Mirror Pond and Copper Ridge retain the procedural pen-and-ink renderer. The launcher icon and audio samples are generated in code.
 
 ## Build and verify
 Use standard Godot 4.7.2 with export templates. Import this folder, not the parent Touch Golf project.
@@ -17,3 +17,18 @@ Use standard Godot 4.7.2 with export templates. Import this folder, not the pare
 Android: set Android SDK/JDK in Godot, then export the Android preset. Its ID is `com.mundymorning.touchfairways`, separate from the other Touch Golf app. Arm64 and x86_64 are enabled for phone and emulator testing.
 
 iOS uses the same source, with identifier `com.mundymorning.touchfairways`. On a Mac with Xcode, run `APPLE_TEAM_ID=… GODOT_BIN=… ./tools/build_ios.sh` to export the Xcode project and compile an unsigned device build. Signing/installation or TestFlight distribution must be done separately with the matching Apple team and app record. No iOS compilation, signing or TestFlight distribution has occurred on the Ubuntu build machine.
+
+## Illustrated three-tap preview
+
+This preview starts from the illustrated Live HUD project. The Pine Bend and
+golfer images are unchanged. Tap **Swing** to sweep left from the fixed white
+tick, **Lock Power** to reverse, and **Strike** at the white tick. Early contact
+curves right; late contact curves left relative to your aim. Wind is applied
+once to airborne shots. A putter starts rolling immediately on tap two,
+without wind or curvature. A stalled full-shot meter never auto-strikes.
+
+Run the touchscreen-dispatch and physics regressions:
+`godot --headless --path . -s tests/three_tap.gd`; run the three-hole
+round with `godot --headless --path . -s tests/play.gd`. Android uses
+a separate preview package so the earlier illustrated build and its saves
+are left alone. No iOS binary is included.

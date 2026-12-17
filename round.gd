@@ -1,11 +1,13 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const PineBend = preload("res://pine_bend.gd")
+
 signal contact
 signal event(name: String)
 signal changed
 
 const HOLES: Array[Dictionary] = [
-	{"name":"Pine Bend","par":4,"tee":Vector2(-10,433),"cup":Vector2(16,58),"wind":Vector2(5,0),
+	{"name":"Pine Bend","par":4,"tee":(PineBend.TEE - PineBend.ORIGIN) / PineBend.YARD,"cup":(PineBend.CUP - PineBend.ORIGIN) / PineBend.YARD,"wind":Vector2(5,0),
 	"route":[Vector3(13,43,23),Vector3(20,105,36),Vector3(34,172,31),Vector3(-17,251,36),Vector3(-32,325,38),Vector3(-10,433,31),Vector3(-10,449,27)],
 	"water":[Vector4(82,239,28,65)], "sand":[Vector4(-59,267,11,21),Vector4(43,78,9,18)]},
 	{"name":"Mirror Pond","par":3,"tee":Vector2(-11,292),"cup":Vector2(8,119),"wind":Vector2(-7,-2),
@@ -21,8 +23,14 @@ const CLUBS: Array[Dictionary] = [
 	{"name":"Wedge","range":90.0,"lift":39.0,"roll":0.035},
 	{"name":"Putter","range":34.0,"lift":0.0,"roll":0.0}
 ]
-enum { AIM, METER, SWING, FLIGHT, ROLL, HOLED, ROUND_DONE }
+enum { AIM, METER, STRIKE_READY, FLIGHT, ROLL, HOLED, ROUND_DONE }
 const MAX_STROKES := 12
+const POWER_SWEEP := 0.93
+const RETURN_SWEEP := 0.72
+const CONTACT_WINDOW := 0.042
+const MISS_RANGE := 0.25
+const CONTACT_TIME := 0.39
+var pine_bend := PineBend.new()
 var hole_index := 0
 var state := AIM
 var ball := Vector2.ZERO
@@ -33,6 +41,8 @@ var scores: Array[int] = []
 var message := ""
 var meter_time := 0.0
 var power := 0.0
+var locked_cursor := 0.0
+var curve := Vector2.ZERO
 var swing_time := 0.0
 var shot_time := 0.0
 var duration := 1.0
@@ -119,6 +129,8 @@ static func in_ellipse(p: Vector2, e: Vector4) -> bool:
 	return Vector2((p.x-e.x)/e.z,(p.y-e.y)/e.w).length_squared() < 1.0
 
 func surface(p: Vector2) -> String:
+	if hole_index == 0:
+		return pine_bend.surface(p)
 	if absf(p.x)>123.0 or p.y<13.0 or p.y>485.0:
 		return "Out of bounds"
 	for shape: Vector4 in hole()["water"]:
@@ -146,51 +158,73 @@ func advice() -> float:
 	return clampf(distance() / maxf(1.0,club_range() * (1.0 + float(CLUBS[club]["roll"]))), 0.08, 1.0)
 
 func meter() -> float:
-	return 1.0 - absf(fmod(meter_time / 0.93,2.0) - 1.0)
+	return clampf(meter_time / POWER_SWEEP, 0.0, 1.0)
+
+## Positive means the marker is still to the left of the fixed contact tick.
+func contact_offset() -> float:
+	return maxf(-0.24, locked_cursor - meter_time / RETURN_SWEEP)
+
+func contact_error() -> float:
+	var offset := contact_offset()
+	return signf(offset) * clampf((absf(offset) - CONTACT_WINDOW) / (MISS_RANGE - CONTACT_WINDOW), 0.0, 1.0)
+
+func cancel_swing() -> void:
+	if state in [METER, STRIKE_READY]:
+		state = AIM
+		message = "Swing cancelled. Aim and try again."
 
 func swing_button() -> void:
 	match state:
 		AIM:
 			meter_time = 0.0
 			state = METER
-			message = "Tap LOCK POWER as the bar reaches the marker."
+			message = "Lock the roll distance." if club == 3 else "Farther left means more power."
 		METER:
-			launch(maxf(0.055,meter()))
+			if club == 3:
+				launch(meter())
+			else:
+				locked_cursor = meter()
+				power = maxf(0.055, locked_cursor)
+				meter_time = 0.0
+				state = STRIKE_READY
+				message = "Tap STRIKE at the white tick."
+		STRIKE_READY:
+			launch(power, contact_error())
 		HOLED, ROUND_DONE:
 			next_hole()
 
-func launch(level: float) -> void:
-	if state != AIM and state != METER:
+func launch(level: float, miss: float = 0.0) -> void:
+	if state not in [AIM, METER, STRIKE_READY]:
 		return
 	power = clampf(level,0.055,1.0)
 	strokes += 1
 	var reach := club_range() * power
-	var wind_drift := wind() * (0.44 + 0.65 * power) if club != 3 else Vector2.ZERO
+	var putt := club == 3
+	var wind_drift := Vector2.ZERO if putt else wind() * (0.44 + 0.65 * power)
+	# World coordinates are screen-oriented (+Y down), so +90° is shot-right.
+	curve = Vector2.ZERO if putt else Vector2(-aim.y, aim.x) * reach * 0.27 * clampf(miss,-1.0,1.0)
 	shot_start = ball
-	landing = shot_start + aim * reach + wind_drift if club != 3 else shot_start
-	finish = shot_start + aim * reach if club == 3 else landing + aim * reach * float(CLUBS[club]["roll"])
+	landing = shot_start if putt else shot_start + aim * reach + wind_drift + curve
+	var bounce_dir := aim if putt else (aim * reach + wind_drift + curve * 2.0).normalized()
+	finish = shot_start + aim * reach if putt else landing + bounce_dir * reach * float(CLUBS[club]["roll"])
 	carry_last = shot_start.distance_to(landing)
-	swing_time = 0.0
+	swing_time = CONTACT_TIME
 	shot_time = 0.0
 	duration = 0.62 + 0.85 * power
-	state = SWING
-	message = "Putting…" if club == 3 else "Shot away!"
+	state = ROLL if putt else FLIGHT
+	roll_start = shot_start
+	message = "Putting…" if putt else "Slice!" if miss > 0.0 else "Hook!" if miss < 0.0 else "Clean contact!"
+	contact.emit()
 
 func step(dt: float) -> void:
 	match state:
-		METER:
+		METER, STRIKE_READY:
 			meter_time += dt
-		SWING:
-			swing_time += dt
-			if swing_time >= 0.39:
-				contact.emit()
-				state = ROLL if club == 3 else FLIGHT
-				roll_start = shot_start
 		FLIGHT:
 			swing_time += dt
 			shot_time += dt
 			var u := minf(shot_time/duration,1.0)
-			ball = shot_start.lerp(landing,u)
+			ball = shot_start.lerp(landing - curve,u) + curve * u * u
 			height = sin(u*PI)*float(CLUBS[club]["lift"])*power
 			if u >= 1:
 				height = 0.0
