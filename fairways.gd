@@ -1,5 +1,8 @@
 extends Node2D
 const Round = preload("res://round.gd")
+const MirrorPond = preload("res://mirror_pond.gd")
+const MirrorPlate = preload("res://art/mirror-pond.png")
+const MirrorMap := Rect2(402, 0, 481, 560)
 const PineBend = preload("res://pine_bend.gd")
 const PinePlate = preload("res://art/pine-bend.png")
 const GolferStrip = preload("res://art/golfer.png")
@@ -137,12 +140,12 @@ func _input(event: InputEvent) -> void:
 				g.cancel_swing()
 
 func tap(point: Vector2) -> void:
-	var illustrated: bool = g.hole_index == 0
+	var illustrated: bool = g.hole_index < 2
 	var sound := IllustratedSound if illustrated else SoundButton.grow(5)
 	var swing := IllustratedSwing if illustrated else SwingButton
 	var club := IllustratedClub if illustrated else ClubButton
 	var meter := IllustratedMeter if illustrated else Meter
-	var map := IllustratedMap if illustrated else Track
+	var map := map_bounds() if illustrated else Track
 	if sound.grow(2).has_point(point):
 		g.muted = not g.muted
 		_prefs()
@@ -153,10 +156,24 @@ func tap(point: Vector2) -> void:
 	elif g.state in [Round.METER, Round.STRIKE_READY] and meter.grow(9).has_point(point):
 		g.swing_button()
 	elif map.has_point(point):
-		g.set_aim(PineBend.art_to_world(point / ArtScale) if illustrated else (point - WorldOrigin) / Scale)
+		g.set_aim(screen_to_world(point))
 
 func world(p: Vector2) -> Vector2:
-	return PineBend.world_to_art(p) * ArtScale if g.hole_index == 0 else WorldOrigin + p * Scale
+	if g.hole_index == 0:
+		return PineBend.world_to_art(p) * ArtScale
+	if g.hole_index == 1:
+		return MirrorMap.position + MirrorPond.world_to_art(p) * MirrorMap.size / MirrorPond.SIZE
+	return WorldOrigin + p * Scale
+
+func screen_to_world(point: Vector2) -> Vector2:
+	if g.hole_index == 0:
+		return PineBend.art_to_world(point / ArtScale)
+	if g.hole_index == 1:
+		return MirrorPond.art_to_world((point - MirrorMap.position) * MirrorPond.SIZE / MirrorMap.size)
+	return (point - WorldOrigin) / Scale
+
+func map_bounds() -> Rect2:
+	return MirrorMap if g.hole_index == 1 else IllustratedMap
 
 func text(where: Vector2, s: String, size: int, tint: Color = Paper) -> void:
 	draw_string(font,where,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,tint)
@@ -184,9 +201,12 @@ func ellipse(n: CanvasItem, at: Vector2, radius: Vector2, tint: Color, jitter: f
 	n.draw_colored_polygon(ring,tint)
 
 func _scenery() -> void:
-	if g.hole_index == 0:
+	if g.hole_index < 2:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
-		stage.draw_texture_rect_region(PinePlate, IllustratedMap, CourseArtwork)
+		if g.hole_index == 1:
+			stage.draw_texture_rect(MirrorPlate, MirrorMap, false)
+		else:
+			stage.draw_texture_rect_region(PinePlate, IllustratedMap, CourseArtwork)
 		panel(stage, Rect2(5, 5, 315, 550), IllustratedInk, IllustratedEdge, 10)
 		panel(stage, IllustratedShot, IllustratedInk, IllustratedEdge, 4)
 		stage.draw_texture_rect_region(PinePlate, IllustratedShot.grow(-2), ShotArtwork)
@@ -220,7 +240,7 @@ func _scenery() -> void:
 				InkCourse.pine(stage, foot, height, rng.randf_range(-2, 2), rng.randf_range(0, 0.26))
 
 func _draw() -> void:
-	if g.hole_index == 0:
+	if g.hole_index < 2:
 		_draw_illustrated()
 		_draw_course()
 		if g.state == Round.HOLED:
@@ -247,14 +267,20 @@ func _draw() -> void:
 		_draw_score()
 
 func _draw_course() -> void:
-	var illustrated: bool = g.hole_index == 0
-	var bounds := IllustratedMap if illustrated else Track
+	var illustrated: bool = g.hole_index < 2
+	var bounds := map_bounds() if illustrated else Track
 	var water: Array = [] if illustrated else g.hole()["water"]
-	if illustrated:
+	if g.hole_index == 0:
 		for i in range(12):
 			var at := Vector2(1367 + sin(i * 3.13 + 0.4) * 70, 360 + i * 13) * ArtScale
 			draw_line(at, at + Vector2(8 + 3 * sin(clock * 2 + i), 0),
 				Color(0.72, 0.89, 1.0, 0.09 + 0.08 * sin(clock * 1.4 + i)), 1.0, true)
+	if g.hole_index == 1:
+		for i in range(16):
+			var at := Vector2(363 + fposmod(i * 193.4, 445), 490 + i * 29)
+			var ripple := world(MirrorPond.art_to_world(at))
+			draw_line(ripple, ripple + Vector2(7 + 4 * sin(clock * 2 + i), 0),
+				Color(0.72, 0.89, 1.0, 0.10 + 0.08 * sin(clock * 1.4 + i)), 1.0, true)
 	for shape: Vector4 in water:
 		var center := world(Vector2(shape.x, shape.y))
 		var radii := Vector2(shape.z, shape.w) * Scale

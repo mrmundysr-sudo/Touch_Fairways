@@ -32,3 +32,8 @@ Run the touchscreen-dispatch and physics regressions:
 round with `godot --headless --path . -s tests/play.gd`. Android uses
 a separate preview package so the earlier illustrated build and its saves
 are left alone. No iOS binary is included.
+
+Mirror Pond (hole 2) uses the approved illustration and traced polygons from
+the separate art handoff. The existing swing/putt controls and Pine Bend are
+unchanged. Run `godot --headless --path . -s tests/mirror_pond.gd` for terrain,
+aiming, and water-penalty checks.

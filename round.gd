@@ -1,5 +1,6 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const MirrorPond = preload("res://mirror_pond.gd")
 const PineBend = preload("res://pine_bend.gd")
 
 signal contact
@@ -10,7 +11,7 @@ const HOLES: Array[Dictionary] = [
 	{"name":"Pine Bend","par":4,"tee":(PineBend.TEE - PineBend.ORIGIN) / PineBend.YARD,"cup":(PineBend.CUP - PineBend.ORIGIN) / PineBend.YARD,"wind":Vector2(5,0),
 	"route":[Vector3(13,43,23),Vector3(20,105,36),Vector3(34,172,31),Vector3(-17,251,36),Vector3(-32,325,38),Vector3(-10,433,31),Vector3(-10,449,27)],
 	"water":[Vector4(82,239,28,65)], "sand":[Vector4(-59,267,11,21),Vector4(43,78,9,18)]},
-	{"name":"Mirror Pond","par":3,"tee":Vector2(-11,292),"cup":Vector2(8,119),"wind":Vector2(-7,-2),
+	{"name":"Mirror Pond","par":3,"tee":Vector2.ZERO,"cup":(MirrorPond.CUP - MirrorPond.TEE) / MirrorPond.PIXELS_PER_YARD,"wind":Vector2(-7,-2),
 	"route":[Vector3(8,101,26),Vector3(5,130,34),Vector3(9,166,27),Vector3(-18,220,28),Vector3(-11,292,27),Vector3(-11,310,26)],
 	"water":[Vector4(-3,202,52,35),Vector4(77,299,36,100)], "sand":[Vector4(42,141,10,16),Vector4(-24,111,10,10)]},
 	{"name":"Copper Ridge","par":5,"tee":Vector2(26,466),"cup":Vector2(-37,41),"wind":Vector2(9,3),
@@ -31,6 +32,7 @@ const CONTACT_WINDOW := 0.042
 const MISS_RANGE := 0.25
 const CONTACT_TIME := 0.39
 var pine_bend := PineBend.new()
+var mirror_pond := MirrorPond.new()
 var hole_index := 0
 var state := AIM
 var ball := Vector2.ZERO
@@ -131,6 +133,8 @@ static func in_ellipse(p: Vector2, e: Vector4) -> bool:
 func surface(p: Vector2) -> String:
 	if hole_index == 0:
 		return pine_bend.surface(p)
+	if hole_index == 1:
+		return mirror_pond.surface(p)
 	if absf(p.x)>123.0 or p.y<13.0 or p.y>485.0:
 		return "Out of bounds"
 	for shape: Vector4 in hole()["water"]:
