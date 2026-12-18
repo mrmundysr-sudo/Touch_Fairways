@@ -4,6 +4,8 @@ const GolferLook = preload("res://avatar/look.gd")
 const GolferSetup = preload("res://avatar/setup.gd")
 const GolferButton := Rect2(236, 186, 72, 28)
 const ArcadeScores = preload("res://arcade_scores.gd")
+const WeatherInk = preload("res://weather_ink.gd")
+const ShotFx = preload("res://shot_fx.gd")
 const HemlockFork = preload("res://hemlock_fork.gd")
 const HemlockPlate = preload("res://art/hemlock-fork.png")
 const QuarryShelf = preload("res://quarry_shelf.gd")
@@ -72,6 +74,9 @@ var painted_hole := -1
 var course_texture: ImageTexture
 var clock := 0.0
 var footsteps := AudioStreamPlayer.new()
+var storm_audio := AudioStreamPlayer.new()
+var ambient_ink := WeatherInk.new()
+var shot_fx := ShotFx.new()
 var sounds := {}
 var capture_at := -1.0
 var capture_path := ""
@@ -104,14 +109,21 @@ func _ready() -> void:
 	stage.draw.connect(_scenery)
 	add_child(footsteps)
 	footsteps.volume_db = -9.0
-	sounds = {"strike": _tone(490,0.095,0.41), "land": _tone(153,0.100,0.28),
-		"water": _tone(96,0.24,0.32),"cup": _tone(783,0.45,0.11)}
+	add_child(storm_audio)
+	storm_audio.volume_db = -19.0
+	storm_audio.stream = _tone(49, 1.60, 0.27)
+	sounds = {"strike": _tone(720,0.075,0.22), "miss": _tone(206,0.13,0.40),
+		"putt": _tone(350,0.055,0.16), "land": _tone(153,0.100,0.28),
+		"water": _tone(96,0.24,0.32),"cup": _tone(783,0.45,0.11),
+		"celebrate": _tone(880,0.65,0.07)}
 	g.changed.connect(func():
 		_refresh_green_view()
-		stage.queue_redraw())
-	g.contact.connect(func(): _play("strike"))
+		stage.queue_redraw()
+		shot_fx.clear())
+	g.landscape_effect.connect(func(kind: StringName, at: Vector2): shot_fx.impact(kind, at, clock))
+	g.contact.connect(_shot_contact_feedback)
 	g.event.connect(func(e):
-		_play(e)
+		_play("celebrate" if e == "cup" and g.shot_outcome in [&"ace", &"chip_in", &"eagle"] else e)
 		if e == "cup" and g.state == Round.ROUND_DONE:
 			_save_best())
 	var cfg := ConfigFile.new()
@@ -119,6 +131,9 @@ func _ready() -> void:
 		g.best = int(cfg.get_value("prefs","best_%d" % Round.HOLES.size(),0))
 		g.muted = bool(cfg.get_value("prefs","muted",false))
 	arcade.read()
+	# Headless tests start with the historical wind table unless they opt in.
+	if DisplayServer.get_name() != "headless" or "--weather-test" in OS.get_cmdline_user_args():
+		g.enable_weather(randi())
 	g.begin()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
@@ -144,6 +159,8 @@ func _process(dt: float) -> void:
 		golfer_look.react(outcome)
 	golfer_look.step(dt)
 	_refresh_green_view()
+	if ambient_ink.tick(self, minf(dt, 0.05)) and not g.muted:
+		storm_audio.play()
 	queue_redraw()
 	if capture_at > 0.0 and clock > capture_at:
 		capture_at = -1.0
@@ -172,9 +189,18 @@ func _tone(hz: float, duration: float, grit: float) -> AudioStreamWAV:
 	return wave
 
 func _play(key: String) -> void:
-	if not g.muted and sounds.has(key):
+	if not g.muted and sounds.has(key) and DisplayServer.get_name() != "headless":
 		footsteps.stream = sounds[key]
 		footsteps.play()
+
+func _shot_contact_feedback() -> void:
+	match g.shot_contact:
+		&"pure":
+			_play("strike")
+			if OS.has_feature("android"):
+				Input.vibrate_handheld(22)
+		&"putt": _play("putt")
+		_: _play("miss")
 
 func _save_best() -> void:
 	var total := 0
@@ -483,6 +509,8 @@ func _draw_course() -> void:
 			var ripple := center + Vector2(sin(i * 2.45) * 0.48, cos(i * 1.31) * 0.77) * radii
 			draw_line(ripple, ripple + Vector2(4 + sin(phase) * 3, 0),
 				Color(0.67, 0.85, 1.0, 0.14 + 0.13 * sin(phase)), 1.0, true)
+	ambient_ink.draw_weather(self, bounds)
+	shot_fx.draw_impact(self, bounds)
 	if green_zoom > 1.0:
 		_draw_green_read(bounds)
 	var pin := world(g.cup())
@@ -502,10 +530,7 @@ func _draw_course() -> void:
 			draw_arc(ghost,8.0,0,TAU,32,Ink,3.4,true)
 			draw_arc(ghost,8.0,0,TAU,32,AimGuide,1.9,true)
 	elif g.state == Round.FLIGHT or g.state == Round.ROLL:
-		for i in range(1,17):
-			var p := world(g.shot_start.lerp(g.ball,float(i)/17))
-			if bounds.grow(-8).has_point(p):
-				draw_circle(p,1.5,Color(1,1,0.84,0.30))
+		shot_fx.trail(self, bounds)
 	if g.state != Round.HOLED and g.state != Round.ROUND_DONE and bounds.grow(-3).has_point(ground):
 		draw_circle(ground+Vector2(1.4,1.8),4.4,Color(0.02,0.07,0.05,.63))
 		var lift: float = minf(34,g.height*0.84)
@@ -556,6 +581,10 @@ func _draw_illustrated() -> void:
 	right(Vector2(297, 106), "%d yd" % roundi(g.distance()), 24, ivory)
 	right(Vector2(297, 129), g.surface(g.ball).to_upper(), 12, Mint)
 	right(Vector2(297, 153), "WIND %d mph" % roundi(g.wind().length()), 12, ivory)
+	var conditions: String = Round.WeatherState.NAMES[g.weather.kind].to_upper()
+	# This extra compact line is independent from the existing wind arrow.
+	var turf := "WET TURF %d%%" % g.weather.wetness if g.weather.wetness > 0 else "DRY TURF"
+	text(Vector2(28, 166), "%s  ·  %s" % [conditions, turf], 9, AimGuide if g.weather.wetness else Light)
 	var wind_direction: Vector2 = g.wind().normalized()
 	var wind_tail := Vector2(210, 149)
 	var wind_tip := wind_tail + wind_direction * 12

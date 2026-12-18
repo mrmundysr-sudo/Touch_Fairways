@@ -1,0 +1,9 @@
+# Weather and shot feedback
+
+The game advances weather only at round, hole and post-shot boundaries. The state used when the meter begins is recorded as `Round.shot_conditions`; new snapshots are rejected while the meter, strike, flight or rollout is active. The four-byte state is kind, turf moisture percentage, signed wind X and signed wind Y. Multiplayer can compute a snapshot from a shared seed, hole index and shot sequence with `Round.shared_conditions()`, then install it before the shot with `apply_conditions()`. Art and thunder do not use the shared random stream and never affect gameplay.
+
+Drizzle and storm add moisture. Clear and breezy conditions reduce moisture over completed shots; a new weather type does not immediately dry the course. Wetness reduces bounce/roll after landing, not airborne carry. Putter-specific wet pace uses `wet_putt_factor()`. The gold power marker accounts for current conditions. Wind affects the carry vector once, not every frame.
+
+`Round.contact` fires only on impact. `shot_contact` identifies pure, hook, slice or putt. `Round.settled` fires once when a shot reaches its final lie (including a penalty, cup or pickup); `shot_outcome` describes that result separately. A water splash is drawn at the actual contact point before the ball is returned to its previous lie. Blue rain/splash arcs sample the same water geometry used by the course. Rain and cloud tint sit behind the aim guide, flag, ball and scorecard.
+
+Headless Godot skips playing sounds. Run `godot --headless --path . -s tests/weather_feedback.gd` for snapshots, shot freeze, angle-relative contact labels, penalties, bunker/blue splash events and wet rollout. For a Mirror Pond rain capture use `godot --path . -s tests/weather_feedback.gd -- /absolute/path/mirror-weather.png` with a display. Check audibility and haptic strength on Android hardware.

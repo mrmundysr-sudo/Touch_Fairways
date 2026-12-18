@@ -7,10 +7,13 @@ const CopperRidge = preload("res://copper_ridge.gd")
 const MirrorPond = preload("res://mirror_pond.gd")
 const PineBend = preload("res://pine_bend.gd")
 const GreenContours = preload("res://green_contours.gd")
+const WeatherState = preload("res://weather_conditions.gd")
 
 signal contact
 signal event(name: String)
 signal changed
+signal settled
+signal landscape_effect(kind: StringName, position: Vector2)
 
 const HOLES: Array[Dictionary] = [
 	{"name":"Pine Bend","par":4,"tee":(PineBend.TEE - PineBend.ORIGIN) / PineBend.YARD,"cup":(PineBend.CUP - PineBend.ORIGIN) / PineBend.YARD,"wind":Vector2(5,0),
@@ -76,6 +79,13 @@ var best := 0
 var last_picked_up := false
 var round_picked_up := false
 var muted := false
+var weather := WeatherState.new()
+var shot_contact: StringName = &""
+var shot_outcome: StringName = &""
+var shot_club := 0
+var shot_penalty := false
+var shot_conditions := PackedByteArray()
+var _bunker_effect_shown := false
 
 func hole() -> Dictionary:
 	return HOLES[hole_index]
@@ -84,13 +94,44 @@ func cup() -> Vector2:
 	return hole()["cup"]
 
 func wind() -> Vector2:
-	return hole()["wind"]
+	return Vector2(weather.wind_mph)
+
+func enable_weather(seed_value: int) -> void:
+	weather.enable(seed_value)
+
+func conditions_packet() -> PackedByteArray:
+	return weather.packet()
+
+func apply_conditions(packet: PackedByteArray) -> bool:
+	if state not in [AIM, ARMED, HOLED, ROUND_DONE]:
+		return false
+	return weather.apply(packet)
+
+func clear_shared_conditions() -> void:
+	weather.shared = false
+	weather.begin_hole(hole_index, hole()["wind"])
+
+static func shared_conditions(seed_value: int, index: int, sequence: int) -> PackedByteArray:
+	if index < 0 or index >= HOLES.size() or sequence < 0:
+		return PackedByteArray()
+	return WeatherState.scheduled(seed_value, index, sequence, HOLES[index]["wind"])
+
+func wet_putt_factor() -> float:
+	return 1.0 - 0.22 * (weather.wetness / 100.0)
+
+func wet_roll_factor() -> float:
+	return 1.0 - 0.49 * (weather.wetness / 100.0)
 
 func distance() -> float:
 	return ball.distance_to(cup())
 
 func begin(index: int = 0) -> void:
 	hole_index = index
+	weather.begin_hole(index, hole()["wind"])
+	shot_contact = &""
+	shot_outcome = &""
+	shot_conditions = PackedByteArray()
+	shot_penalty = false
 	ball = hole()["tee"]
 	strokes = 0
 	state = AIM
@@ -235,7 +276,7 @@ func advice() -> float:
 	for i in range(3):
 		var drift := wind() * (0.44 + 0.65 * power_hint)
 		var carry := ball + aim * reach * power_hint + drift
-		var roll_bonus := base_roll * roll_factor(surface(carry))
+		var roll_bonus := base_roll * roll_factor(surface(carry)) * wet_roll_factor()
 		power_hint = clampf((yards - 0.44 * projected_wind) /
 			maxf(1.0, reach * (1.0 + roll_bonus) + 0.65 * projected_wind), 0.055, 1.0)
 	return power_hint
@@ -262,6 +303,7 @@ func contact_error() -> float:
 func cancel_swing() -> void:
 	if state in [ARMED, METER, STRIKE_READY]:
 		state = AIM
+		shot_conditions = PackedByteArray()
 		message = "Swing cancelled. Aim and try again."
 
 func arm_swing() -> void:
@@ -272,6 +314,7 @@ func arm_swing() -> void:
 func swing_button() -> void:
 	match state:
 		AIM, ARMED:
+			shot_conditions = conditions_packet()
 			meter_time = 0.0
 			state = METER
 			message = "Tap anywhere to putt." if club == 3 else "Tap anywhere to lock power."
@@ -292,6 +335,12 @@ func swing_button() -> void:
 func launch(level: float, miss: float = 0.0) -> void:
 	if state not in [AIM, METER, STRIKE_READY]:
 		return
+	if state == AIM or shot_conditions.is_empty():
+		shot_conditions = conditions_packet()
+	shot_club = club
+	shot_outcome = &""
+	shot_penalty = false
+	_bunker_effect_shown = false
 	power = clampf(level,0.055,1.0)
 	strokes += 1
 	var putt := club == 3
@@ -310,7 +359,8 @@ func launch(level: float, miss: float = 0.0) -> void:
 	duration = 0.62 + 0.85 * power
 	state = ROLL if putt else FLIGHT
 	roll_start = shot_start
-	message = "Putting…" if putt else "Slice!" if miss > 0.0 else "Hook!" if miss < 0.0 else "Clean contact!"
+	shot_contact = &"putt" if putt else &"slice" if miss > 0.0 else &"hook" if miss < 0.0 else &"pure"
+	message = "Putting…" if putt else "SLICE RIGHT" if miss > 0.0 else "HOOK LEFT" if miss < 0.0 else "PURE"
 	contact.emit()
 
 func step(dt: float) -> void:
@@ -327,10 +377,13 @@ func step(dt: float) -> void:
 				height = 0.0
 				if _penalty():
 					return
-				finish = landing.lerp(finish, roll_factor(surface(ball)))
+				finish = landing.lerp(finish, roll_factor(surface(ball)) * wet_roll_factor())
 				roll_start = ball
 				state = ROLL
 				shot_time = 0.0
+				if surface(ball) == "Bunker":
+					_bunker_effect_shown = true
+					landscape_effect.emit(&"bunker", ball)
 				event.emit("land")
 		ROLL:
 			swing_time += dt
@@ -348,17 +401,37 @@ func step(dt: float) -> void:
 				ball = cup()
 				_score()
 			elif u >= 1:
-				_recover("%s lie. Drag the aim circle." % surface(ball))
+				_finish_lie()
 
 func _penalty() -> bool:
 	var kind := surface(ball)
 	if kind != "Water" and kind != "Out of bounds":
 		return false
+	shot_penalty = true
+	shot_outcome = &"water" if kind == "Water" else &"out_of_bounds"
+	if kind == "Water":
+		landscape_effect.emit(&"water", ball)
 	ball = shot_start
 	strokes += 1
 	event.emit("water")
-	_recover("%s. +1 stroke; back to your last lie." % kind)
+	_recover("%s · +1 stroke. Back to your last lie." % kind)
 	return true
+
+func _finish_lie() -> void:
+	var lie: String = surface(ball)
+	var yards := distance()
+	if lie == "Bunker" and not _bunker_effect_shown:
+		landscape_effect.emit(&"bunker", ball)
+	shot_outcome = StringName(lie.to_lower())
+	var note := "%s lie. Drag the aim circle." % lie
+	if yards <= 12.0:
+		shot_outcome = &"close" if lie == "Green" or lie == "Fairway" else shot_outcome
+		note = "%.1f yd to pin · %s" % [yards, lie]
+	_recover(note)
+
+func _settled() -> void:
+	settled.emit()
+	weather.advance_shot()
 
 func _recover(note: String) -> void:
 	if strokes >= MAX_STROKES:
@@ -367,11 +440,22 @@ func _recover(note: String) -> void:
 	state = AIM
 	message = note
 	_set_defaults()
+	_settled()
 
 func _score(pickup: bool = false) -> void:
 	last_picked_up = pickup
 	round_picked_up = round_picked_up or pickup
 	scores.append(strokes)
-	message = "Stroke limit reached" if pickup else "In the cup!"
+	var chip := shot_club != 3 and shot_start.distance_to(cup()) < 70.0
+	shot_outcome = &"pickup" if pickup else &"ace" if strokes == 1 else &"eagle" if strokes <= int(hole()["par"]) - 2 else &"chip_in" if chip else &"holed"
+	match shot_outcome:
+		&"pickup": message = "Stroke limit reached"
+		&"ace": message = "HOLE IN ONE!"
+		&"eagle": message = "EAGLE!"
+		&"chip_in": message = "CHIP IN!"
+		_: message = "In the cup!"
 	state = ROUND_DONE if hole_index == HOLES.size()-1 else HOLED
+	if shot_outcome in [&"ace", &"eagle", &"chip_in"]:
+		landscape_effect.emit(shot_outcome, ball)
 	event.emit("cup")
+	_settled()
