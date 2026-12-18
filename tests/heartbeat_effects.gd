@@ -40,16 +40,6 @@ func settle(game, expect_chain := false) -> void:
 		game._process(1.0/60.0)
 	assert(false,"shot did not settle")
 
-func near_record(game) -> void:
-	var r = game.g
-	r.begin(8)
-	r.scores.assign([4,3,5,4,3,4,3,4])
-	r.best = 35
-	r.strokes = 2
-	r.ball = r.cup() + Vector2(0,4)
-	r._set_defaults()
-	assert(r.surface(r.ball) == "Green" and r.club == 3)
-
 func verify() -> void:
 	var game := Game.instantiate()
 	root.add_child(game)
@@ -60,6 +50,8 @@ func verify() -> void:
 	heart.tap_haptic.connect(func(t: int, strength: float): taps.append(Vector2(t,strength)))
 	var outcome_audio := []
 	var green_landing := [false]
+	var flashes := []
+	game.camera_fx.flashed.connect(func(kind: StringName): flashes.append(kind))
 	var note_event := func(key: String):
 		if key == "land" and r.surface(r.ball) == "Green":
 			assert(heart.active_reason == Heart.GALE and heart.after_contact)
@@ -70,21 +62,23 @@ func verify() -> void:
 			outcome_audio.append(key)
 	r.event.connect(note_event)
 	r.muted = true
+	for hole in range(8):
+		r.begin(hole)
+		frames(game,0.55)
+		assert(heart.active_reason == 0 and taps.is_empty())
 	r.begin(8)
 	r.club = 0
 	var crosswind: Vector2 = r.wind()
 	var compensated: Vector2 = r.cup() - crosswind * 1.09
-	r.set_aim(compensated)
+	# Starts before Swing, even when the very first aim is away from the green.
+	r.set_aim(Gale.art_to_world(Vector2(142,625)))
 	frames(game,0.53)
 	assert(heart.active_reason == Heart.GALE and taps.size() == 2 and not heart.player.playing)
 	assert(taps[0].x == 78 and taps[1].x == 60)
 	assert(is_equal_approx(taps[0].y,1.0) and is_equal_approx(taps[1].y,1.0))
-	r.set_aim(Gale.art_to_world(Vector2(142,625)))
-	game._process(0.01)
-	assert(heart.active_reason == 0 and heart.pulse == 0.0)
 	r.set_aim(compensated)
 	frames(game,0.55)
-	assert(heart.active_reason == Heart.GALE,"a direct tee target can restore the cue after a layup")
+	assert(heart.active_reason == Heart.GALE)
 	var press := InputEventScreenTouch.new()
 	press.pressed = true
 	press.position = game.aim_circle()
@@ -96,13 +90,11 @@ func verify() -> void:
 	assert(r.ball.distance_to(r.cup()) > 250)
 	frames(game,0.7)
 	assert(heart.active_reason == Heart.GALE,"the beat must not stop mid-drag")
-	drag.position = game.world(compensated)
-	game._input(drag)
 	press.pressed = false
 	press.position = drag.position
 	game._input(press)
 	frames(game,0.55)
-	assert(heart.active_reason == Heart.GALE,"release back toward the green must preserve the heartbeat")
+	assert(heart.active_reason == Heart.GALE,"releasing anywhere while at the tee must preserve the same beat")
 	r.begin(8)
 	r.set_aim(compensated)
 	game.tap(game.IllustratedSwing.get_center())
@@ -116,7 +108,7 @@ func verify() -> void:
 	assert(heart.active_reason == Heart.GALE and r.strokes == 0)
 	r.set_aim(Gale.art_to_world(Vector2(142,625)))
 	game._process(0.01)
-	assert(heart.active_reason == 0 and heart.pulse == 0.0)
+	assert(heart.active_reason == Heart.GALE)
 	r.begin(8)
 	frames(game,0.55)
 	game.notification(NOTIFICATION_APPLICATION_PAUSED)
@@ -147,7 +139,9 @@ func verify() -> void:
 			r.set_aim(r.cup())
 			swing(game,r.advice())
 			settle(game)
-			assert(r.state == R.ROUND_DONE and r.strokes == 2 and outcome_audio.back() == "cup")
+			assert(r.state == R.ROUND_DONE and r.strokes == 2 and r.shot_outcome == &"eagle" and outcome_audio.back() == "cup")
+			frames(game,0.33)
+			assert(flashes.back() == &"celebration","keep the existing eagle flash on a make in two")
 		else:
 			assert(outcome_audio.back() == "water" and r.ball == r.hole()["tee"] and r.strokes == 2)
 	r.begin(8)
@@ -171,33 +165,14 @@ func verify() -> void:
 	swing(game,1.0)
 	settle(game)
 	assert(outcome_audio.back() == "land" and r.surface(r.landing) == "Bunker" and heart.active_reason == 0)
-	near_record(game)
-	frames(game,0.55)
-	assert(taps.back().x == 40)
-	assert(game._heartbeat_reason() == Heart.RECORD and heart.active_reason == Heart.RECORD)
-	var power_to_cup: float = r.advice()
-	swing(game,power_to_cup)
-	assert(heart.after_contact and heart.active_reason == Heart.RECORD)
-	assert(is_equal_approx(db_to_linear(heart.player.volume_db+34.0),24.0))
-	settle(game)
-	assert(r.state == R.ROUND_DONE and outcome_audio.back() == "cup" and r.best == 33)
-	near_record(game)
-	r.best = 33
-	assert(game._heartbeat_reason() == 0,"ties must not cue")
-	r.best = 35
-	r.ball = r.cup() + Vector2(0,9)
+	r.begin(8)
+	r.strokes = 2
+	r.ball = r.cup() + Vector2(0,4)
 	r._set_defaults()
-	var prior := taps.size()
-	game._set_feedback(true,false)
-	frames(game,0.55)
-	assert(heart.active_reason == Heart.RECORD and taps.size() == prior)
-	swing(game,0.09)
-	assert(heart.after_contact and heart.active_reason == Heart.RECORD)
-	assert(is_equal_approx(db_to_linear(heart.player.volume_db+34.0),24.0))
-	settle(game)
-	assert(r.state == R.AIM and r.best == 35 and outcome_audio.back() == "putt_rest")
+	frames(game,0.7)
+	assert(heart.active_reason == 0,"a later green arrival does not start the tee-to-green cue")
 	game._set_feedback(false,false)
-	near_record(game)
+	r.begin(8)
 	frames(game,0.8)
 	assert(heart.active_reason == 0)
 	r.event.disconnect(note_event)
@@ -205,5 +180,5 @@ func verify() -> void:
 	game = Game.instantiate()
 	root.add_child(game)
 	assert(not game.heartbeat.enabled and not game.heartbeat.vibrating)
-	print("Heartbeat: continuous drag, real drive-to-green and first-putt make/miss, splash/dry miss, safe layup, cancel/pause, record putt make/miss/tie, pair/mute/vibration and saved toggle passed.")
+	print("Gale Bluff only: continuous aim, real drive-to-green and second-shot make/miss, splash and dry miss, eagle camera cue, mute, pause and saved toggle passed.")
 	quit()
