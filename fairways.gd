@@ -132,11 +132,11 @@ func _ready() -> void:
 	add_child(storm_audio)
 	storm_audio.volume_db = -19.0
 	storm_audio.stream = _tone(49, 1.60, 0.27)
-	sounds = {"strike": _tone(720,0.075,0.22), "miss": _tone(206,0.13,0.40),
-		"putt": _tone(350,0.055,0.16), "land": _tone(153,0.100,0.28),
-		"water": _tone(96,0.24,0.32), "tree": _tone(119,0.125,0.92), "cup": CameraFX.cup_rattle(),
-		"celebrate": _tone(880,0.65,0.07),
-		"lip": _tone(510,0.073,0.35), "putt_rest": _tone(125,0.115,0.18)}
+	sounds = {"strike": _impact(680, 0.09, 0.75), "miss": _rich_tone(190, 0.14, 0.45, 0.2, 0.3),
+		"putt": _rich_tone(420, 0.07, 0.12, 0.5, 0.15), "land": _impact(140, 0.12, 0.55),
+		"water": _rich_tone(85, 0.28, 0.35, 0.4, 0.0), "tree": _impact(110, 0.16, 0.65), "cup": CameraFX.cup_rattle(),
+		"celebrate": _rich_tone(920, 0.55, 0.05, 0.6, 0.0),
+		"lip": _rich_tone(480, 0.08, 0.4, 0.25, 0.2), "putt_rest": _rich_tone(160, 0.13, 0.15, 0.45, 0.0)}
 	g.changed.connect(func():
 		camera_fx.cancel()
 		camera_fx.shot_view = (IllustratedShot if g.hole_index in IllustratedHoles else View).grow(-2.0)
@@ -244,23 +244,49 @@ func _capture() -> void:
 	get_viewport().get_texture().get_image().save_png(capture_path)
 	get_tree().quit()
 
+
 func _tone(hz: float, duration: float, grit: float) -> AudioStreamWAV:
+	return _rich_tone(hz, duration, grit, 0.0, 0.0)
+
+func _rich_tone(hz: float, duration: float, grit: float, body: float = 0.35, click: float = 0.0) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 323
+	rng.seed = int(hz * 17.0 + duration * 1000.0)
 	var wave := AudioStreamWAV.new()
 	wave.format = AudioStreamWAV.FORMAT_16_BITS
 	wave.mix_rate = 22050
 	var data := PackedByteArray()
-	var count := int(duration*wave.mix_rate)
-	data.resize(count*2)
-	for i in range(count):
-		var time := float(i)/wave.mix_rate
-		var env := minf(1,time*300.0)*pow(1.0-time/duration,2)
-		var signal_value := (0.50*sin(TAU*hz*time*(1.0-0.24*time/duration)) + rng.randf_range(-grit,grit))*env
-		data.encode_s16(i*2,int(clampf(signal_value,-1,1)*32767))
+	var count := int(duration * wave.mix_rate)
+	data.resize(count * 2)
+	for i in count:
+		var t := float(i) / wave.mix_rate
+		var env := minf(1.0, t * 280.0) * pow(maxf(0.0, 1.0 - t / duration), 1.85)
+		var fundamental := sin(TAU * hz * t * (1.0 - 0.18 * t / duration))
+		var overtone := sin(TAU * hz * 2.07 * t) * body
+		var noise := rng.randf_range(-1.0, 1.0) * grit
+		var click_env := exp(-t * 90.0) if click > 0.0 else 0.0
+		var signal := (0.55 * fundamental + overtone + noise + click * click_env * rng.randf_range(-1.0, 1.0)) * env
+		data.encode_s16(i * 2, int(clampf(signal, -1.0, 1.0) * 30000.0))
 	wave.data = data
 	return wave
 
+func _impact(hz: float, duration: float, thump: float = 0.6) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(hz * 31.0)
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var data := PackedByteArray()
+	var count := int(duration * wave.mix_rate)
+	data.resize(count * 2)
+	for i in count:
+		var t := float(i) / wave.mix_rate
+		var env := smoothstep(0.0, 0.008, t) * pow(maxf(0.0, 1.0 - t / duration), 2.1)
+		var body := sin(TAU * hz * t * (1.0 - 0.4 * t)) * thump
+		var crack := exp(-t * 55.0) * rng.randf_range(-0.7, 0.7)
+		var signal := (body + crack) * env
+		data.encode_s16(i * 2, int(clampf(signal, -1.0, 1.0) * 28000.0))
+	wave.data = data
+	return wave
 func _play(key: String) -> void:
 	if not g.muted and sounds.has(key) and DisplayServer.get_name() != "headless":
 		footsteps.stream = sounds[key]
