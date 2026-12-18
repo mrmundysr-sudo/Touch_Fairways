@@ -3,8 +3,8 @@ extends Node2D
 signal flashed(kind: StringName)
 signal react_now(outcome: StringName)
 
-const DURATION := 0.18
-const BRIGHT_HOLD := 0.035
+const DURATION := 0.16
+const BRIGHT_HOLD := 0.04
 const MIN_DARK := 0.38
 var enabled := true
 var shot_view := Rect2(19,187,288,198)
@@ -90,7 +90,10 @@ func tick(dt: float, sound_on: bool) -> void:
 		player.stop()
 	if pending_kind != &"":
 		delay -= dt
-		if delay <= 0.0 and since_flash >= MIN_DARK:
+		# Settlement flashes (celebration / near_miss) always fire so a make and a near miss feel different.
+		# Contact and preview still respect the dark interval.
+		var settlement := pending_kind in [&"celebration",&"near_miss"]
+		if delay <= 0.0 and (settlement or since_flash >= MIN_DARK):
 			var kind := pending_kind
 			var outcome := pending_reaction
 			pending_kind = &""
@@ -100,7 +103,8 @@ func tick(dt: float, sound_on: bool) -> void:
 			react_now.emit(outcome)
 
 func _flash(kind: StringName, sound_on: bool) -> void:
-	peak = 0.74 if kind in [&"celebration",&"preview"] else 0.30 if kind == &"near_miss" else 0.42 if kind == &"close_chance" else 0.50
+	# High peaks so the flash actually whites the screen. Near-miss is softer.
+	peak = 0.98 if kind in [&"celebration",&"preview"] else 0.62 if kind == &"near_miss" else 0.78 if kind == &"close_chance" else 0.85
 	remaining = DURATION
 	since_flash = 0.0
 	flashed.emit(kind)
@@ -111,6 +115,6 @@ func _flash(kind: StringName, sound_on: bool) -> void:
 
 func _draw() -> void:
 	if remaining > 0.0:
-		var bounds := preview_rect if preview_rect.has_area() else shot_view
-		var opacity := peak * pow(clampf(remaining / (DURATION-BRIGHT_HOLD),0.0,1.0),1.45)
-		draw_rect(bounds,Color(1.0,0.965,0.88,opacity))
+		var bounds := preview_rect if preview_rect.has_area() else get_viewport_rect()
+		var opacity := peak * pow(clampf(remaining / (DURATION-BRIGHT_HOLD),0.0,1.0),1.35)
+		draw_rect(bounds,Color(1.0,0.98,0.94,opacity))
