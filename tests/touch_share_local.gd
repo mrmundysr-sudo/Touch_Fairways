@@ -60,7 +60,7 @@ func wire_validation() -> void:
 		var shot := Shot.unpack(body)
 		assert(body.size() == 14 and shot.hole == hole and shot.serial == 249)
 		assert(shot.ball == Vector2(-81.25,135.0) and shot.conditions == conditions and shot.strokes == 3)
-		body[9] = 1
+		body[9] = Shot.COURSE_VERSION - 1
 		assert(Shot.unpack(body).is_empty())
 		body[9] = Shot.COURSE_VERSION
 		body[2] = R.HOLES.size()

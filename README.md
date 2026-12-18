@@ -11,7 +11,7 @@ An original, offline, illustrated Godot 4.7.2 golf game, separate from Rustwater
 | 5 | Quarry Shelf | 3 | 152 yards, open left approach and two bunkers |
 | 6 | Hemlock Fork | 4 | 390 yards, two fairway routes around wooded rough; pond guards the narrower right route |
 | 7 | Pinewater Isle | 3 | 163 yards from the top tee to an island green; short in the lake costs a stroke and returns the ball to the tee |
-| 8 | Cedar Run | 4 | 365 yards, the wide left lane avoids the long diagonal bunker |
+| 8 | Cedar Run | 4 | 365 yards, the wide left lane avoids the long diagonal bunker; the fairway-facing shot off the tee clears the near-tee canopy |
 | 9 | Gale Bluff | 4 | 288 yards, 90-foot drop, strong crosswind; drive the green with compensation or play two shots via the left shore |
 
 ## Controls
@@ -30,7 +30,7 @@ Import this directory, not the parent project, in Godot 4.7.2. Import textures b
 
 ```sh
 godot --headless --editor --import --path .
-for test in nine_terrain nine_routes nine_physics nine_ui play drag_power_guide mirror_pond tap_anywhere three_tap green_arcade touch_share_local; do
+for test in cedar_tee nine_terrain nine_routes nine_physics nine_ui play drag_power_guide mirror_pond tap_anywhere three_tap green_arcade touch_share_local; do
   godot --headless --path . -s "tests/$test.gd"
 done
 ```

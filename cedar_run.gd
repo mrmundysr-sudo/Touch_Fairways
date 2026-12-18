@@ -73,6 +73,9 @@ func surface(point: Vector2) -> String:
 	return "Rough" if Geometry2D.is_point_in_polygon(at, playable) else "Out of bounds"
 
 const Ground = preload("res://course_terrain_trace.gd")
+# This bush is visible just beyond the elevated tee. Only the fairway-facing
+# launch corridor gets clearance; lies below the tee still hit the branches.
+const TEE_SIDE_TREE := 3
 const TREES := [[Vector2(82,553),Vector2(52,64),66.0],
 	[Vector2(45,1122),Vector2(57,65),70.0],
 	[Vector2(224,1051),Vector2(52,54),50.0],
@@ -101,6 +104,11 @@ func rough_depth(point: Vector2) -> int:
 
 func tree_canopy(point: Vector2) -> Vector2:
 	return Ground.canopy_at(world_to_art(point), TREES)
+
+func shot_canopy(point: Vector2, origin: Vector2, heading: Vector2) -> Vector2:
+	if origin.length_squared() <= 1.0 and heading.y < -0.90 and heading.x >= -0.22 and heading.x <= 0.40:
+		return Ground.canopy_at(world_to_art(point), TREES, TEE_SIDE_TREE)
+	return tree_canopy(point)
 
 func low_lane(point: Vector2) -> bool:
 	var at := world_to_art(point)

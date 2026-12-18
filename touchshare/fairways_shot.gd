@@ -1,7 +1,7 @@
 extends RefCounted
 ## Numbered, idempotent match payload. Quantized i16 coordinates (1/32 yard).
 const Round = preload("res://round.gd")
-const COURSE_VERSION := 2 # Nine-hole routes and new flight/lie rules.
+const COURSE_VERSION := 3 # Cedar Run tee-corridor clearance.
 const SIZE := 14
 const PENALTY := 1
 const HOLED := 2

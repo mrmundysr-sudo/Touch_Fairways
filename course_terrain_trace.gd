@@ -2,9 +2,12 @@ extends RefCounted
 ## Shared artwork-authored terrain helpers. Tree footprints are ground-plane
 ## ellipses, not the height of branches drawn against the paper sky.
 
-static func canopy_at(at: Vector2, stands: Array) -> Vector2:
+static func canopy_at(at: Vector2, stands: Array, excluded := -1) -> Vector2:
 	var best := Vector2.ZERO
-	for stand: Array in stands:
+	for index in stands.size():
+		if index == excluded:
+			continue
+		var stand: Array = stands[index]
 		var delta: Vector2 = (at - stand[0]) / stand[1]
 		var radius := delta.length()
 		if radius >= 1.0:

@@ -342,6 +342,8 @@ func sample_flight(progress: float) -> Vector3:
 	return Vector3(p.x,p.y,maxf(0.0,altitude-elevation_feet(p))/3.0)
 
 func _trace_tree_contact() -> void:
+	var course := _course_terrain()
+	var contextual := course != null and course.has_method("shot_canopy")
 	var reach := shot_start.distance_to(_planned_landing)
 	var segments := maxi(2, ceili(reach/1.8))
 	for i in range(1,segments):
@@ -349,7 +351,7 @@ func _trace_tree_contact() -> void:
 		if u * reach < 4.0:
 			continue
 		var p := _flight_point(u)
-		var canopy := tree_canopy(p)
+		var canopy: Vector2 = course.shot_canopy(p,shot_start,aim) if contextual else tree_canopy(p)
 		if canopy.x <= 0.0 or canopy.y < 0.09:
 			continue
 		var clearance := _flight_altitude(u) - elevation_feet(p)
