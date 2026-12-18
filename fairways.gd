@@ -144,6 +144,7 @@ func _ready() -> void:
 		"celebrate": _rich_tone(920, 0.55, 0.05, 0.6, 0.0),
 		"lip": _rich_tone(480, 0.08, 0.4, 0.25, 0.2), "putt_rest": _rich_tone(160, 0.13, 0.15, 0.45, 0.0)}
 	g.changed.connect(func():
+		score_graphic = null
 		camera_fx.cancel()
 		camera_fx.shot_view = (IllustratedShot if g.hole_index in IllustratedHoles else View).grow(-2.0)
 		heartbeat_green_chain = false
@@ -229,7 +230,8 @@ func _camera_available() -> bool:
 	return camera_fx.enabled and not heartbeat_suspended and not heartbeat_unfocused
 
 func _present_shot_result(outcome: StringName) -> void:
-	if outcome in [&"ace",&"eagle",&"birdie"]:
+	var birdie: bool = g.state in [Round.HOLED, Round.ROUND_DONE] and outcome in [&"holed", &"chip_in"] and g.strokes == int(g.hole()["par"]) - 1
+	if outcome in [&"ace", &"eagle"] or birdie:
 		var graphic := ScoreOn1 if outcome == &"ace" else ScoreEagle if outcome == &"eagle" else ScoreBirdie
 		score_graphic = graphic
 		score_graphic_start = clock
@@ -733,13 +735,12 @@ func _draw_score_graphic() -> void:
 	draw_texture_rect(tex, Rect2(pos, base_size), false, Color(1,1,1,fade))
 
 func _draw() -> void:
-	_draw_score_graphic()
-
 	if g.hole_index in IllustratedHoles:
 		_draw_illustrated()
 		_draw_course()
 		if g.state in [Round.HOLED, Round.ROUND_DONE]:
 			_draw_score()
+		_draw_score_graphic()
 		return
 	text(Vector2(37,55),"TOUCH FAIRWAYS",28)
 	text(Vector2(326,54),"QUICK ROUND",13,Mint)
@@ -760,6 +761,7 @@ func _draw() -> void:
 	_draw_controls()
 	if g.state == Round.HOLED or g.state == Round.ROUND_DONE:
 		_draw_score()
+	_draw_score_graphic()
 
 func _draw_course() -> void:
 	var illustrated: bool = g.hole_index in IllustratedHoles
