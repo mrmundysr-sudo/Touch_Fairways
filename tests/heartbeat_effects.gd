@@ -26,16 +26,14 @@ func swing(game, power: float) -> void:
 		frames(game,R.RETURN_SWEEP*power)
 		r.meter_time = R.RETURN_SWEEP*power
 		game.tap(at)
-	assert(r.state in [R.FLIGHT,R.ROLL] and game.heartbeat.pulse == 0.0)
+	assert(r.state in [R.FLIGHT,R.ROLL] and game.heartbeat.after_contact)
 
-func settle(game, taps: Array) -> void:
-	var before := taps.size()
+func settle(game) -> void:
 	for i in 360:
 		if game.g.state not in [R.FLIGHT,R.ROLL]:
 			assert(not game.heartbeat.after_contact and game.heartbeat.active_reason == 0)
 			return
 		game._process(1.0/60.0)
-		assert(game.heartbeat.pulse == 0.0 and taps.size() == before)
 	assert(false,"shot did not settle")
 
 func near_record(game) -> void:
@@ -57,10 +55,16 @@ func verify() -> void:
 	var taps := []
 	heart.tap_haptic.connect(func(t: int, strength: float): taps.append(Vector2(t,strength)))
 	var outcome_audio := []
-	r.event.connect(func(key: String):
-		if key in ["land","water","cup","lip","putt_rest"]:
+	var green_landing := [false]
+	var note_event := func(key: String):
+		if key == "land" and r.surface(r.ball) == "Green":
+			assert(heart.active_reason == Heart.GALE and heart.after_contact)
+			green_landing[0] = true
+		if key in ["water","cup","lip","putt_rest"] or (key == "land" and r.surface(r.ball) != "Green"):
 			assert(heart.active_reason == 0 and heart.pulse == 0.0)
-			outcome_audio.append(key))
+		if key in ["land","water","cup","lip","putt_rest"]:
+			outcome_audio.append(key)
+	r.event.connect(note_event)
 	r.muted = true
 	r.begin(8)
 	r.club = 0
@@ -69,7 +73,7 @@ func verify() -> void:
 	r.set_aim(compensated)
 	frames(game,0.53)
 	assert(heart.active_reason == Heart.GALE and taps.size() == 2 and not heart.player.playing)
-	assert(taps[0].x == 26 and taps[1].x == 20)
+	assert(taps[0].x == 78 and taps[1].x == 60)
 	assert(is_equal_approx(taps[0].y,1.0) and is_equal_approx(taps[1].y,1.0))
 	r.set_aim(Gale.art_to_world(Vector2(142,625)))
 	game._process(0.01)
@@ -103,19 +107,32 @@ func verify() -> void:
 		frames(game,0.50)
 		swing(game,power)
 		assert(heart.after_contact and heart.active_reason == Heart.GALE)
-		assert(is_equal_approx(db_to_linear(heart.player.volume_db+35.0),12.0))
-		settle(game,taps)
+		assert(is_equal_approx(db_to_linear(heart.player.volume_db+34.0),36.0))
+		var before_flight := taps.size()
+		frames(game,0.78)
+		assert(heart.after_contact and r.state == R.FLIGHT and taps.size() > before_flight)
+		settle(game)
 		if power == 1.0:
-			assert(outcome_audio.has("land") and r.surface(r.landing) == "Green")
+			assert(green_landing[0] and outcome_audio.has("land") and r.surface(r.landing) == "Green")
 		else:
 			assert(outcome_audio.back() == "water" and r.ball == r.hole()["tee"] and r.strokes == 2)
+	r.begin(8)
+	r.set_aim(compensated)
+	r.aim = r.aim.rotated(-0.09)
+	frames(game,0.55)
+	assert(heart.active_reason == Heart.GALE)
+	swing(game,1.0)
+	settle(game)
+	assert(outcome_audio.back() == "land" and r.surface(r.landing) == "Bunker" and heart.active_reason == 0)
 	near_record(game)
 	frames(game,0.55)
+	assert(taps.back().x == 40)
 	assert(game._heartbeat_reason() == Heart.RECORD and heart.active_reason == Heart.RECORD)
 	var power_to_cup: float = r.advice()
 	swing(game,power_to_cup)
 	assert(heart.after_contact and heart.active_reason == Heart.RECORD)
-	settle(game,taps)
+	assert(is_equal_approx(db_to_linear(heart.player.volume_db+34.0),24.0))
+	settle(game)
 	assert(r.state == R.ROUND_DONE and outcome_audio.back() == "cup" and r.best == 33)
 	near_record(game)
 	r.best = 33
@@ -129,15 +146,17 @@ func verify() -> void:
 	assert(heart.active_reason == Heart.RECORD and taps.size() == prior)
 	swing(game,0.09)
 	assert(heart.after_contact and heart.active_reason == Heart.RECORD)
-	settle(game,taps)
+	assert(is_equal_approx(db_to_linear(heart.player.volume_db+34.0),24.0))
+	settle(game)
 	assert(r.state == R.AIM and r.best == 35 and outcome_audio.back() == "putt_rest")
 	game._set_feedback(false,false)
 	near_record(game)
 	frames(game,0.8)
 	assert(heart.active_reason == 0)
+	r.event.disconnect(note_event)
 	game.free()
 	game = Game.instantiate()
 	root.add_child(game)
 	assert(not game.heartbeat.enabled and not game.heartbeat.vibrating)
-	print("Heartbeat: Gale green/splash, safe layup, cancel/pause, record putt make/miss/tie, pair/mute/vibration and saved toggle passed.")
+	print("Heartbeat: Gale green rollout/splash/dry miss, safe layup, cancel/pause, record putt make/miss/tie, pair/mute/vibration and saved toggle passed.")
 	quit()

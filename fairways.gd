@@ -141,7 +141,8 @@ func _ready() -> void:
 		if online != null: online.notify_contact())
 	g.event.connect(func(e):
 		var had_heartbeat := heartbeat.active_reason != 0
-		if e in ["land","water","tree","lip","cup","putt_rest"]:
+		var green_carry: bool = e == "land" and heartbeat.after_contact and heartbeat.active_reason == Heart.GALE and g.surface(g.ball) == "Green"
+		if not green_carry and e in ["land","water","tree","lip","cup","putt_rest"]:
 			heartbeat.stop()
 		if e != "putt_rest" or had_heartbeat:
 			_play("celebrate" if e == "cup" and g.shot_outcome in [&"ace", &"chip_in", &"eagle"] else e)
@@ -264,7 +265,7 @@ func _heartbeat_reason() -> int:
 		for score: int in g.scores:
 			strokes_if_holed += score
 		return Heart.RECORD if strokes_if_holed < g.best else 0
-	if g.hole_index != 8 or g.ball.distance_to(g.cup()) < 85.0:
+	if g.hole_index != 8 or g.ball.distance_to(g.hole()["tee"]) > 1.5:
 		return 0
 	var aimed: Vector2 = g.ball + g.aim * (g.aim_yards if g.aim_yards > 0.0 else g.distance())
 	if aimed.distance_to(g.cup()) > 29.0:
@@ -285,7 +286,8 @@ func _tick_heartbeat(dt: float) -> void:
 	elif not heartbeat.after_contact:
 		heartbeat.stop()
 		return
-	var linger: bool = (heartbeat.active_reason == Heart.GALE and g.state == Round.FLIGHT and g.surface(g.ball) == "Water") \
+	var linger: bool = (heartbeat.active_reason == Heart.GALE and (g.state == Round.FLIGHT \
+		or (g.state == Round.ROLL and g.surface(g.ball) == "Green"))) \
 		or (heartbeat.active_reason == Heart.RECORD and g.state == Round.ROLL)
 	heartbeat.tick(dt,"%d:%d" % [g.hole_index,Heart.RECORD if g.club == 3 else Heart.GALE],reason,_swing_active(),not g.muted,linger)
 

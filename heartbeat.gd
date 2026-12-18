@@ -6,7 +6,9 @@ const GALE := 1
 const RECORD := 2
 const SECOND_TAP := 0.15
 const WARMUP := 0.34
-const INTENSITY := 12.0
+const TEE_GAIN := 36.0
+const PUTT_GAIN := 24.0
+const AUDIO_CEILING_DB := -2.0
 const RIM_ALPHA_LIMIT := 0.96
 
 var enabled := true
@@ -58,9 +60,8 @@ func contact() -> bool:
 	if active_reason == 0:
 		return false
 	after_contact = true
-	pulse = 0.0
-	# No haptic can be scheduled after this point. Attenuate any thump in progress.
-	player.volume_db = -35.0 + linear_to_db(INTENSITY)
+	# Keep all feedback in phase; duck audio under the strike without resetting it.
+	player.volume_db = _volume(false,0)
 	return true
 
 func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bool, linger_allowed: bool) -> void:
@@ -72,7 +73,10 @@ func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bo
 		key = context_key
 		spent = false
 	if after_contact:
-		if not sound_on or not linger_allowed:
+		if not linger_allowed:
+			stop()
+			return
+		if not sound_on:
 			player.stop()
 	elif reason == 0:
 		stop()
@@ -90,7 +94,7 @@ func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bo
 	if not after_contact and active_reason != reason:
 		stop()
 		return
-	var period := 0.81 if armed and not after_contact else 1.04
+	var period := 0.81 if armed or after_contact else 1.04
 	var next := phase + dt
 	if phase < SECOND_TAP and next >= SECOND_TAP and next < period:
 		_beat(1,armed,sound_on and (not after_contact or linger_allowed))
@@ -101,22 +105,32 @@ func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bo
 	if not sound_on:
 		player.stop()
 	var since := phase if phase < SECOND_TAP else phase - SECOND_TAP
-	var strength := 0.26 if armed else 0.18
-	pulse = 0.0 if after_contact else minf(RIM_ALPHA_LIMIT,INTENSITY * strength) * (1.0 if phase < SECOND_TAP else 0.67) * pow(maxf(0.0,1.0-since/0.16),1.8)
+	var strength := 0.26 if armed or after_contact else 0.18
+	pulse = minf(RIM_ALPHA_LIMIT,_gain() * strength) * (1.0 if phase < SECOND_TAP else 0.67) * pow(maxf(0.0,1.0-since/0.16),1.8)
+
+func _gain() -> float:
+	return PUTT_GAIN if active_reason == RECORD else TEE_GAIN
+
+func _volume(armed: bool, which: int) -> float:
+	var base_db := -34.0 if after_contact else (-26.0 if armed else -30.0)
+	return minf(AUDIO_CEILING_DB, base_db - float(which)*2.0 + linear_to_db(_gain()))
 
 func _beat(which: int, armed: bool, sound_on: bool) -> void:
 	if sound_on and DisplayServer.get_name() != "headless":
-		player.volume_db = (-36.5 if after_contact else (-26.0 if armed else -30.0)) - float(which)*2.0 + linear_to_db(INTENSITY)
+		player.volume_db = _volume(armed,which)
 		player.stream = clips[which]
 		player.play()
-	if not after_contact and vibrating:
-		var strength := 0.24 if armed else 0.18
-		tap_haptic.emit(26 if which == 0 else 20,clampf(INTENSITY * strength * (1.0 if which == 0 else 0.74),0.0,1.0))
+	if vibrating:
+		var base_length := 26 if which == 0 else 20
+		var strength := 0.24 if armed or after_contact else 0.18
+		tap_haptic.emit(base_length * (2 if active_reason == RECORD else 3),clampf(_gain() * strength * (1.0 if which == 0 else 0.74),0.0,1.0))
 
 func paint(canvas: CanvasItem, bounds: Rect2) -> void:
 	if pulse <= 0.0:
 		return
 	var rim := Color("#ffd798")
+	var width := 2.30 * (2.0 if active_reason == RECORD else 3.0)
 	for i in 3:
 		var opacity := pulse * (1.0 - float(i) * 0.23)
-		canvas.draw_rect(bounds.grow(float(i) * 2.70),Color(rim,opacity),false,2.30,true)
+		# Keep the thicker halo in the inset margin, away from meter and labels.
+		canvas.draw_rect(bounds.grow(float(i) * width * 0.30),Color(rim,opacity),false,width,true)
