@@ -793,8 +793,14 @@ func _draw_course() -> void:
 		draw_circle(ground+Vector2(0.7,0.9),2.1,Color(0.02,0.07,0.05,.55))
 		var lift: float = minf(34,g.height*0.84)
 		var radius: float = 2.4 if lift > 0 else 2.0
-		draw_circle(ground-Vector2(0,lift),radius,Paper)
-		draw_circle(ground-Vector2(0,lift)-Vector2(0.5,0.5),0.6,Color(1.0,1.0,1.0,0.85))
+		var center := ground-Vector2(0,lift)
+		draw_circle(center,radius,Paper)
+		# Soft dimple pattern
+		var dimple := Color(0.78,0.74,0.62,0.55)
+		for offset in [Vector2(-0.7,-0.4), Vector2(0.6,-0.5), Vector2(-0.3,0.7), Vector2(0.5,0.5), Vector2(0.0,-0.1)]:
+			if offset.length() < radius * 0.85:
+				draw_circle(center + offset * 0.7, 0.28, dimple)
+		draw_circle(center-Vector2(0.5,0.5),0.55,Color(1.0,1.0,1.0,0.75))
 	if illustrated:
 		return
 	text(Vector2(519,518),"⦿  ball    ·    ▲  pin",13,Light)
