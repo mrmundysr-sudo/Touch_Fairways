@@ -5,7 +5,7 @@ type="CompressedTexture2D"
 uid="uid://dqpc4jxlosayb"
 path="res://.godot/imported/green-shot-view.png-8e051e866dcf8232ffcdd9d41df377a9.ctex"
 metadata={
-"vram_texture": false
+"vram_texture": true
 }
 
 [deps]
@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/green-shot-view.png-8e051e866dcf8232ffcdd9d41
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
