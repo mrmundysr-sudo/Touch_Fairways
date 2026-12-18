@@ -31,19 +31,19 @@ dep="${XDG_CACHE_HOME:-$HOME/.cache}/touch-fairways/zxing-core-3.5.3.jar"
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/fairways-media.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 checksum=8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82
-if ! printf '%s  %s\n' "$checksum" "$dep" | sha256sum -c --status; then
+if ! printf '%s  %s\n' "$checksum" "$dep" | sha256sum -c --status 2>/dev/null; then
     curl -fLsS --retry 3 --max-time 50 https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$scratch/zxing.jar"
     printf '%s  %s\n' "$checksum" "$scratch/zxing.jar" | sha256sum -c --status
     cp "$scratch/zxing.jar" "$dep"
 fi
 unzip -p android/build/libs/debug/godot-lib.template_debug.aar classes.jar > "$scratch/godot.jar"
-mkdir -p "$scratch/classes" "$scratch/aar/libs"
+mkdir -p "$scratch/classes" "$scratch/aar/libs" "$scratch/aar/assets/touch_media_licenses"
 javac --release 17 -encoding UTF-8 -classpath "$scratch/godot.jar:$platform:$dep" \
     -d "$scratch/classes" platform/android/media/src/*.java
 (cd "$scratch/classes"; zip -q -r "$scratch/aar/classes.jar" .)
 cp platform/android/media/AndroidManifest.xml "$scratch/aar/"
 cp "$dep" "$scratch/aar/libs/zxing-core-3.5.3.jar"
-cp studio_licenses/ZXING-APACHE-2.0.txt "$scratch/aar/"
+cp studio_licenses/ZXING-{APACHE-2.0,NOTICE}.txt "$scratch/aar/assets/touch_media_licenses/"
 touch "$scratch/aar/R.txt"
 (cd "$scratch/aar"; zip -q -r "$scratch/touch-media.aar" .)
 for variant in debug release; do

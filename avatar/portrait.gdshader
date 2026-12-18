@@ -27,7 +27,10 @@ void fragment() {
         vec4 rim = texture(overlay, UV);
         vec3 face = texture(selfie, clamp(f,vec2(0.0),vec2(1.0))).rgb;
         face = tone(face, shade * 0.34);
-        vec3 tinted_rim = mix(rim.rgb, tone(rim.rgb, shade), skin);
+        vec3 rim_skin = tone(rim.rgb, shade);
+        float value = dot(rim_skin, vec3(0.27, 0.62, 0.11));
+        rim_skin = mix(rim_skin, vec3(value * 1.12, value * .96, value * .83), 0.38);
+        vec3 tinted_rim = mix(rim.rgb, rim_skin, skin);
         p = mix(tinted_rim, face, mask * (1.0 - rim.a));
     }
     COLOR = vec4(p, 1.0);

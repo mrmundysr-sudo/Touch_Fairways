@@ -31,14 +31,14 @@ static func render(part: Image) -> Image:
 			var dx := absf(f.x - 0.50)
 			# Warp the crop to the aperture. This holds eye and chin positions so
 			# the mask can cover scalp/background without cropping a beard.
-			var src := Vector2(0.50 + (f.x - 0.50) * 0.83, 0.055 + f.y * 0.88)
+			var src := Vector2(0.50 + (f.x - 0.50) * 0.71, 0.145 + f.y * 0.79)
 			var xx := clampi(roundi(src.x * SIZE),0,SIZE-1)
 			var yy := clampi(roundi(src.y * SIZE),0,SIZE-1)
 			var orig := part.get_pixel(xx,yy)
 			var l := orig.get_luminance()
 			var edge := absf(_lum(part,xx+2,yy) - _lum(part,xx-2,yy)) + absf(_lum(part,xx,yy+2) - _lum(part,xx,yy-2))
 			var tone := lerpf(l, floorf(l * 18.0) / 18.0, 0.42)
-			tone -= minf(edge * 0.50, 0.22)
+			tone -= minf(edge * 0.44, 0.18)
 			if tone < 0.62 and posmod(x+y*2,7) == 0:
 				tone -= (0.62 - tone) * 0.16
 			if tone < 0.43 and posmod(x*2-y,9) == 0:

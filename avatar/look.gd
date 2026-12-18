@@ -73,6 +73,10 @@ static func _assets(which: String, style: String) -> Dictionary:
 	var path := "res://art/avatars/%s-%s-" % [which,style]
 	for k in ["premade","overlay","opening","skin"]:
 		data[k] = load(path + k + ".webp")
+	var bounds := Vector4(399,145,319,371) if which == "female" else Vector4(386,136,334,397)
+	if style == "deep":
+		bounds = Vector4(405,145,320,371) if which == "female" else Vector4(389,133,330,398)
+	data["bounds"] = bounds / Vector4(1084,724,1084,724)
 	return data
 
 func save_options(image: Image = null) -> bool:
@@ -97,7 +101,7 @@ static func _update_face(mat: ShaderMaterial, assets: Dictionary, photo: Texture
 	mat.set_shader_parameter("skin_mask", assets["skin"])
 	mat.set_shader_parameter("overlay", assets["overlay"])
 	mat.set_shader_parameter("opening", assets["opening"])
-	mat.set_shader_parameter("face_bounds", Vector4(0.338, 0.205, 0.354, 0.60))
+	mat.set_shader_parameter("face_bounds", assets["bounds"])
 	mat.set_shader_parameter("selfie", photo if photo != null else assets["premade"])
 	mat.set_shader_parameter("custom", photo != null)
 	mat.set_shader_parameter("shade", amount)

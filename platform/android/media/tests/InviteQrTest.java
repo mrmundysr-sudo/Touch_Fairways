@@ -23,6 +23,15 @@ public final class InviteQrTest {
         for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
             screenshot[(y + top) * width + x + left] = qr.get(x, y) ? 0xff101010 : 0xffffffff;
         require(link.equals(InviteQr.pixels(screenshot, width, height)), "forwarded screenshot decode");
+        javax.imageio.ImageIO.setUseCache(false);
+        java.awt.image.BufferedImage capture = new java.awt.image.BufferedImage(width, height,
+            java.awt.image.BufferedImage.TYPE_INT_RGB);
+        capture.setRGB(0, 0, width, height, screenshot, 0, width);
+        java.io.ByteArrayOutputStream compressed = new java.io.ByteArrayOutputStream();
+        require(javax.imageio.ImageIO.write(capture, "jpg", compressed), "JPEG encoding");
+        capture = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(compressed.toByteArray()));
+        capture.getRGB(0, 0, width, height, screenshot, 0, width);
+        require(link.equals(InviteQr.pixels(screenshot, width, height)), "messenger recompressed screenshot decode");
 
         byte[] header = new byte[width * height * 3 / 2];
         Arrays.fill(header, (byte) 220);

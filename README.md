@@ -29,3 +29,22 @@ done
 ```
 
 The six-hole test plays from the tees through the real Swing control and taps, confirms every hole is holed (not picked up), checks the score entries and uses Play Again. The terrain test checks tee/cup projections, hazards and both Hemlock fairway routes against the approved art. The Android preview uses the same app ID, `com.mundymorning.touchfairways.striketest`, as the previous Strike Test. Android export requires Godot templates, JDK and Android SDK. The iOS source is shared and `tools/build_ios.sh` is available on a Mac; this release delivers Android only.
+
+## Integrated Android playtest (0.1.9 / build 10)
+
+- **Golfer** in Shot View opens the illustrated male/female picker, local camera/import, manual crop guides, tone and reaction previews. The processed face is stored privately on the device; no source photo is uploaded or retained by the game. The saved face is never included in Touch Share updates. An external camera app may handle its own photos separately. A neutral front-facing photo works best; hair and jaw fit are checked in the preview.
+- The contact cut is immediate. Timing labels and flight trails describe **contact**, and terrain/portrait feedback describes the **outcome**.
+- Storm, wind, moisture, and wildlife use the existing course illustrations. Solo weather changes between shots, never during shot timing or flight. Online rounds derive conditions from the same match seed and shot sequence.
+- A settled ball on the green shows the same art closer with arrows from the actual putting slope model. Arcade ranks are separate by course set/round length and never include online rounds.
+- **Online** hosts or joins existing Touch Share v2 rooms for two-player stroke play. Share Invite includes a QR image and the same private app link. If a messenger does not make app links tappable, scan its QR or use Paste Link. Only settled shots are sent; photo data is never sent. The authorized live relay is unchanged.
+- **Golfer → Mirror Pond art** switches between bundled Original and Compact artwork. Original is the default. The compact preview uses 837×974 pixels rather than 1162×1353, with identical terrain and projection. Neither this APK nor its art needs a network download. Later Play Asset Delivery work should use install-time assets and be tested offline as one install; this APK is not an App Bundle.
+
+Android's camera/QR bridge is prepared with `tools/prepare_android_media.sh` using the official Godot 4.7.2 Android Gradle template. See `platform/android/media/README.md` for requirements. No signing secrets are in the repository.
+
+Additional checks:
+```sh
+for test in golfer weather_feedback green_arcade touch_share_round; do
+  godot --headless --path . -s "tests/$test.gd"
+done
+```
+The last test creates a temporary two-player match on the live Touch Share relay and requires network access.

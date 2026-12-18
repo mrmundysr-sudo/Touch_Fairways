@@ -48,3 +48,20 @@ correction in the crop UI.
 Third-party library: [ZXing 3.5.3](https://github.com/zxing/zxing/tree/zxing-3.5.3),
 Apache 2.0; see `studio_licenses/ZXING-APACHE-2.0.txt`. ZXing core is
 pinned by SHA-256. No network service is involved in the media/QR bridge.
+
+## Verification
+
+After preparation, use the cached pinned ZXing JAR to run the JVM smoke test:
+
+```bash
+jar="${XDG_CACHE_HOME:-$HOME/.cache}/touch-fairways/zxing-core-3.5.3.jar"
+work=$(mktemp -d "$HOME/.cache/fairways-qr-test.XXXXXX")
+javac --release 17 -cp "$jar" -d "$work" \
+  platform/android/media/src/InviteQr.java platform/android/media/tests/InviteQrTest.java
+java -cp "$work:$jar" studio.mundymorning.media.InviteQrTest
+```
+
+The harness covers valid/invalid links, a QR inside a plain and
+JPEG-recompressed screenshot, and the scanner's NV21 input. It does not
+exercise the physical camera's focus, Android intent dispatch, selfie
+processing, or a share receiver.
