@@ -18,6 +18,7 @@ var face_light := 0.0
 var face_warmth := 0.0
 var face_pivot := Vector3(0.48,0.38,0.31)
 var face_target := Vector3.ZERO
+const FACE_GRADE_VERSION := 2
 var base_neck := Vector3(0.68,0.54,0.40)
 var neck_cache := {}
 var face_photo: Texture2D
@@ -59,7 +60,7 @@ func choose(which: String) -> void:
 	skin_warmth = clampf(float(prefs.get_value(gender,"skin_warmth",0.0)),-1.0,1.0)
 	face_light = clampf(float(prefs.get_value(gender,"face_light",0.0)),-0.64,0.70)
 	face_warmth = clampf(float(prefs.get_value(gender,"face_warmth",0.0)),-1.0,1.0)
-	face_target = prefs.get_value(gender,"face_target",Vector3.ZERO)
+	face_target = prefs.get_value(gender,"face_target",Vector3.ZERO) if int(prefs.get_value(gender,"face_grade_version",0)) >= FACE_GRADE_VERSION else Vector3.ZERO
 	custom = bool(prefs.get_value(gender, "custom", false))
 	face_photo = null
 	if custom and FileAccess.file_exists(face_path(gender)):
@@ -77,12 +78,14 @@ func refresh() -> void:
 	var key := gender + preset
 	if not neck_cache.has(key):
 		var art: Texture2D = portraits["premade"]
-		neck_cache[key] = sample_skin(art.get_image(), true)
+		var opening_texture: Texture2D = portraits["opening"]
+		neck_cache[key] = sample_reference(art.get_image(), opening_texture.get_image(), portraits["bounds"])
 	base_neck = neck_cache[key]
 	portrait.texture = portraits["premade"]
 	portrait.scale = PortraitArea.size / portrait.texture.get_size()
 	if custom and face_target == Vector3.ZERO:
-		match_face_to_skin()
+		# Upgrade the match in memory without overwriting or resetting manual offsets.
+		match_face_to_skin(false)
 	apply_colours()
 	body.queue_redraw()
 
@@ -124,6 +127,30 @@ static func sample_skin(image: Image, neck: bool) -> Vector3:
 		c += samples[i]
 	return (c / float(last-first)).clamp(Vector3.ONE*0.045,Vector3.ONE*0.95)
 
+static func sample_reference(art: Image, opening: Image, bounds: Vector4) -> Vector3:
+	var neck := sample_skin(art, true)
+	var ears := Vector3.ZERO
+	var count := 0
+	var lum := Vector3(0.27,0.62,0.11)
+	for side in [-1,1]:
+		var x_edge := bounds.x if side < 0 else bounds.x+bounds.z
+		for row in 14:
+			for col in 12:
+				var uv := Vector2(x_edge + side*(0.002 + col*0.0024), bounds.y+bounds.w*(0.32+row*0.014))
+				var at := Vector2i(uv*Vector2(art.get_size())).clamp(Vector2i.ZERO,art.get_size()-Vector2i.ONE)
+				if opening.get_pixel(at.x,at.y).r > 0.15:
+					continue
+				var c := art.get_pixel(at.x,at.y)
+				var rgb := Vector3(c.r,c.g,c.b)
+				# Exclude hair, deep edge shadows and the pale ink-drawn backdrop.
+				var warm := rgb.x-rgb.z
+				var light_delta := rgb.dot(lum)-neck.dot(lum)
+				if warm < (neck.x-neck.z)*0.65 or light_delta < -0.15 or light_delta > 0.12:
+					continue
+				ears += rgb
+				count += 1
+	return neck.lerp(ears/float(count),0.23) if count >= 8 else neck
+
 static func _assets(which: String, style: String) -> Dictionary:
 	var data := {}
 	var path := "res://art/avatars/%s-%s-" % [which,style]
@@ -144,6 +171,7 @@ func save_options(image: Image = null) -> bool:
 	prefs.set_value(gender,"face_light",face_light)
 	prefs.set_value(gender,"face_warmth",face_warmth)
 	prefs.set_value(gender,"face_target",face_target)
+	prefs.set_value(gender,"face_grade_version",FACE_GRADE_VERSION)
 	prefs.set_value(gender, "preset", preset)
 	prefs.set_value(gender, "custom", custom)
 	return prefs.save(ProfileFile) == OK

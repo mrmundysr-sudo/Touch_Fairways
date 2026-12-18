@@ -32,6 +32,10 @@ func verify() -> void:
 	prefs.set_value("selection","golfer","male")
 	prefs.set_value("male","custom",true)
 	prefs.set_value("male","shade",0.18)
+	prefs.set_value("male","face_grade_version",1)
+	prefs.set_value("male","face_light",0.07)
+	prefs.set_value("male","face_warmth",-0.16)
+	prefs.set_value("male","face_target",Vector3(0.19,0.20,0.23))
 	assert(prefs.save(Look.ProfileFile)==OK)
 	var game := Game.instantiate()
 	root.add_child(game)
@@ -42,6 +46,7 @@ func verify() -> void:
 	var source: Vector3 = look.face_pivot
 	var target: Vector3 = look.face_target
 	assert(target.x > source.x + 0.2 and target.x > target.z)
+	assert(is_equal_approx(look.face_light,0.07) and is_equal_approx(look.face_warmth,-0.16))
 	assert(look.mat_face.get_shader_parameter("face_target") == target)
 	setup.open()
 	for i in 3:
@@ -63,6 +68,7 @@ func verify() -> void:
 	assert(look.mat_face.get_shader_parameter("warmth") > 0.43)
 	assert(look.mat_face.get_shader_parameter("face_warmth") > 0.52)
 	setup._save()
+	assert(int(look.prefs.get_value("male","face_grade_version")) == Look.FACE_GRADE_VERSION)
 	look.choose("male")
 	assert(look.custom and is_equal_approx(look.face_light,fl) and is_equal_approx(look.face_warmth,fw))
 	assert(look.shade < -0.18 and look.skin_warmth > 0.43)
