@@ -1,9 +1,15 @@
 extends Node2D
 const Round = preload("res://round.gd")
+const HemlockFork = preload("res://hemlock_fork.gd")
+const HemlockPlate = preload("res://art/hemlock-fork.png")
+const QuarryShelf = preload("res://quarry_shelf.gd")
+const QuarryPlate = preload("res://art/quarry-shelf.png")
+const AlderCrossing = preload("res://alder_crossing.gd")
+const AlderPlate = preload("res://art/alder-crossing.png")
 const CopperRidge = preload("res://copper_ridge.gd")
 const CopperPlate = preload("res://art/copper-ridge.png")
 const PortraitCourseMap := Rect2(402, 0, 481, 560)
-const IllustratedHoles := [0, 1, 2]
+const IllustratedHoles := [0, 1, 2, 3, 4, 5]
 const MirrorPond = preload("res://mirror_pond.gd")
 const MirrorPlate = preload("res://art/mirror-pond.png")
 const PineBend = preload("res://pine_bend.gd")
@@ -77,7 +83,7 @@ func _ready() -> void:
 			_save_best())
 	var cfg := ConfigFile.new()
 	if cfg.load("user://fairways.cfg") == OK:
-		g.best = int(cfg.get_value("prefs","best",0))
+		g.best = int(cfg.get_value("prefs","best_%d" % Round.HOLES.size(),0))
 		g.muted = bool(cfg.get_value("prefs","muted",false))
 	g.begin()
 	for arg in OS.get_cmdline_user_args():
@@ -130,7 +136,8 @@ func _save_best() -> void:
 
 func _prefs() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("prefs","best",g.best)
+	cfg.load("user://fairways.cfg")
+	cfg.set_value("prefs","best_%d" % Round.HOLES.size(),g.best)
 	cfg.set_value("prefs","muted",g.muted)
 	cfg.save("user://fairways.cfg")
 
@@ -215,6 +222,12 @@ func world(p: Vector2) -> Vector2:
 		return PortraitCourseMap.position + MirrorPond.world_to_art(p) * PortraitCourseMap.size / MirrorPond.SIZE
 	if g.hole_index == 2:
 		return PortraitCourseMap.position + CopperRidge.world_to_art(p) * PortraitCourseMap.size / CopperRidge.SIZE
+	if g.hole_index == 3:
+		return PortraitCourseMap.position + AlderCrossing.world_to_art(p) * PortraitCourseMap.size / AlderCrossing.SIZE
+	if g.hole_index == 4:
+		return PortraitCourseMap.position + QuarryShelf.world_to_art(p) * PortraitCourseMap.size / QuarryShelf.SIZE
+	if g.hole_index == 5:
+		return PortraitCourseMap.position + HemlockFork.world_to_art(p) * PortraitCourseMap.size / HemlockFork.SIZE
 	return WorldOrigin + p * Scale
 
 func screen_to_world(point: Vector2) -> Vector2:
@@ -224,10 +237,16 @@ func screen_to_world(point: Vector2) -> Vector2:
 		return MirrorPond.art_to_world((point - PortraitCourseMap.position) * MirrorPond.SIZE / PortraitCourseMap.size)
 	if g.hole_index == 2:
 		return CopperRidge.art_to_world((point - PortraitCourseMap.position) * CopperRidge.SIZE / PortraitCourseMap.size)
+	if g.hole_index == 3:
+		return AlderCrossing.art_to_world((point - PortraitCourseMap.position) * AlderCrossing.SIZE / PortraitCourseMap.size)
+	if g.hole_index == 4:
+		return QuarryShelf.art_to_world((point - PortraitCourseMap.position) * QuarryShelf.SIZE / PortraitCourseMap.size)
+	if g.hole_index == 5:
+		return HemlockFork.art_to_world((point - PortraitCourseMap.position) * HemlockFork.SIZE / PortraitCourseMap.size)
 	return (point - WorldOrigin) / Scale
 
 func map_bounds() -> Rect2:
-	return PortraitCourseMap if g.hole_index in [1, 2] else IllustratedMap
+	return PortraitCourseMap if g.hole_index != 0 else IllustratedMap
 
 func text(where: Vector2, s: String, size: int, tint: Color = Paper) -> void:
 	draw_string(font,where,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,tint)
@@ -257,7 +276,13 @@ func ellipse(n: CanvasItem, at: Vector2, radius: Vector2, tint: Color, jitter: f
 func _scenery() -> void:
 	if g.hole_index in IllustratedHoles:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
-		if g.hole_index == 2:
+		if g.hole_index == 5:
+			stage.draw_texture_rect(HemlockPlate, PortraitCourseMap, false)
+		elif g.hole_index == 4:
+			stage.draw_texture_rect(QuarryPlate, PortraitCourseMap, false)
+		elif g.hole_index == 3:
+			stage.draw_texture_rect(AlderPlate, PortraitCourseMap, false)
+		elif g.hole_index == 2:
 			stage.draw_texture_rect(CopperPlate, PortraitCourseMap, false)
 		elif g.hole_index == 1:
 			stage.draw_texture_rect(MirrorPlate, PortraitCourseMap, false)
@@ -595,10 +620,10 @@ func _draw_score() -> void:
 	for i in range(g.scores.size()):
 		var score: int = g.scores[i]
 		var h := Round.HOLES[i]
-		var y := 244.0+i*37.0
+		var y := 240.0+i*24.0
 		text(Vector2(542,y),"%d   %s" % [i+1,h["name"]],17)
 		right(Vector2(875,y),"%d  /  PAR %d" % [score,h["par"]],15,Light)
 		total += score
 		total_par += h["par"]
 	var delta := total-total_par
-	text(Vector2(542,391),"TOTAL   %d   ·   %s" % [total,"EVEN" if delta == 0 else ("%+d" % delta)],20,Mint)
+	text(Vector2(542,400),"TOTAL   %d   ·   %s" % [total,"EVEN" if delta == 0 else ("%+d" % delta)],20,Mint)

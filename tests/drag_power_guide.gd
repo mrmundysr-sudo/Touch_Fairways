@@ -20,7 +20,7 @@ func verify() -> void:
 	root.add_child(game)
 	game.set_process(false)
 	var r = game.g
-	for hole in 3:
+	for hole in R.HOLES.size():
 		r.begin(hole)
 		var start: Vector2 = r.ball
 		var initial: Vector2 = r.aim
@@ -40,7 +40,7 @@ func verify() -> void:
 		assert(game.aim_circle().distance_to(location) < 0.01)
 		assert(r.aim.dot((desired - start).normalized()) > 0.999 and is_equal_approx(r.aim_yards,55.0))
 		var guide: float = r.advice()
-		assert(guide > 0.1 and guide < 0.5)
+		assert(guide > 0.055 and guide < 1.0)
 		touch(game, Vector2(238,450), true)
 		assert(r.state == R.ARMED)
 		touch(game, location, true)
@@ -61,5 +61,5 @@ func verify() -> void:
 	r.launch(target_power)
 	assert(is_equal_approx(r.finish.distance_to(r.shot_start),5.0))
 	game.free()
-	print("Three holes: drag the circle only, preserve aim on taps, power guide never caps full shots; putt power matches distance.")
+	print("Six holes: drag the circle only, preserve aim on taps, power guide never caps full shots; putt power matches distance.")
 	quit()

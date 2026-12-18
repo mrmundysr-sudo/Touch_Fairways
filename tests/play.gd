@@ -1,8 +1,24 @@
 extends SceneTree
 const R = preload("res://round.gd")
+const Game = preload("res://main.tscn")
 
 func _initialize() -> void:
-	var r = R.new()
+	verify.call_deferred()
+
+func tap(game, point: Vector2) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.position = point
+	touch.pressed = true
+	game._input(touch)
+	touch.pressed = false
+	game._input(touch)
+
+func verify() -> void:
+	var game := Game.instantiate()
+	root.add_child(game)
+	game.set_process(false)
+	var r = game.g
+	r.muted = true
 	r.begin()
 	assert(r.surface(r.ball) == "Fairway")
 	r.set_aim(r.ball+Vector2.RIGHT*10)
@@ -30,15 +46,34 @@ func _initialize() -> void:
 			var choice := _best_shot(r)
 			r.club = choice[0]
 			r.aim = choice[1]
-			r.launch(choice[2])
+			var before: int = r.strokes
+			tap(game, game.IllustratedSwing.get_center())
+			assert(r.state == R.ARMED)
+			tap(game, Vector2(420, 265))
+			assert(r.state == R.METER)
+			r.step(R.POWER_SWEEP * choice[2])
+			tap(game, Vector2(420, 265))
+			if r.club != 3:
+				assert(r.state == R.STRIKE_READY and r.strokes == before)
+				r.step(r.locked_cursor * R.RETURN_SWEEP)
+				tap(game, Vector2(420, 265))
+			assert(r.strokes == before + 1)
 			_settle(r)
-		assert(r.state == (R.ROUND_DONE if hole==2 else R.HOLED))
+		assert(r.state == (R.ROUND_DONE if hole == R.HOLES.size() - 1 else R.HOLED))
 		stroke_record.append(r.strokes)
-		if hole<2: r.swing_button()
-	assert(r.scores.size()==3)
-	r.next_hole()
+		if hole < R.HOLES.size() - 1: tap(game, game.IllustratedSwing.get_center())
+	assert(r.scores.size() == R.HOLES.size())
+	assert(r.scores == stroke_record)
+	if not OS.has_feature("headless") and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var args := OS.get_cmdline_user_args()
+		if not args.is_empty():
+			assert(root.get_texture().get_image().save_png(args[0]) == OK)
+	tap(game, game.IllustratedSwing.get_center())
+	assert(r.hole()["name"] == "Pine Bend")
 	assert(r.hole_index==0 and r.strokes==0 and r.scores.is_empty())
-	print("Full 3-hole round played from the tees in ",stroke_record," strokes; aiming, contact, meter, penalty and replay passed.")
+	print("Full six-hole round played from the tees in ",stroke_record," strokes; aiming, contact, meter, penalty and replay passed.")
+	game.free()
 	quit()
 
 func _settle(r) -> void:

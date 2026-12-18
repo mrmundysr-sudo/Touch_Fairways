@@ -1,5 +1,8 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const HemlockFork = preload("res://hemlock_fork.gd")
+const QuarryShelf = preload("res://quarry_shelf.gd")
+const AlderCrossing = preload("res://alder_crossing.gd")
 const CopperRidge = preload("res://copper_ridge.gd")
 const MirrorPond = preload("res://mirror_pond.gd")
 const PineBend = preload("res://pine_bend.gd")
@@ -17,7 +20,13 @@ const HOLES: Array[Dictionary] = [
 	"water":[Vector4(-3,202,52,35),Vector4(77,299,36,100)], "sand":[Vector4(42,141,10,16),Vector4(-24,111,10,10)]},
 	{"name":"Copper Ridge","par":5,"tee":Vector2.ZERO,"cup":(CopperRidge.CUP - CopperRidge.TEE) / CopperRidge.PIXELS_PER_YARD,"wind":Vector2(9,3),
 	"route":[Vector3(-36,27,23),Vector3(-39,94,32),Vector3(-20,176,25),Vector3(24,230,32),Vector3(47,308,32),Vector3(39,384,33),Vector3(26,474,28)],
-	"water":[Vector4(-53,311,32,60),Vector4(90,106,24,58)],"sand":[Vector4(10,165,12,17),Vector4(70,265,10,24),Vector4(-63,62,9,13)]}
+	"water":[Vector4(-53,311,32,60),Vector4(90,106,24,58)],"sand":[Vector4(10,165,12,17),Vector4(70,265,10,24),Vector4(-63,62,9,13)]},
+	{"name":"Alder Crossing","par":4,"tee":Vector2.ZERO,
+	"cup":(AlderCrossing.CUP - AlderCrossing.TEE) / AlderCrossing.PIXELS_PER_YARD,"wind":Vector2(-4,2)},
+	{"name":"Quarry Shelf","par":3,"tee":Vector2.ZERO,
+	"cup":(QuarryShelf.CUP - QuarryShelf.TEE) / QuarryShelf.PIXELS_PER_YARD,"wind":Vector2(2,-3)},
+	{"name":"Hemlock Fork","par":4,"tee":Vector2.ZERO,
+	"cup":(HemlockFork.CUP - HemlockFork.TEE) / HemlockFork.PIXELS_PER_YARD,"wind":Vector2(5,1)}
 ]
 const CLUBS: Array[Dictionary] = [
 	{"name":"Driver","range":250.0,"lift":39.0,"roll":0.115},
@@ -35,6 +44,9 @@ const CONTACT_TIME := 0.39
 var pine_bend := PineBend.new()
 var mirror_pond := MirrorPond.new()
 var copper_ridge := CopperRidge.new()
+var alder_crossing := AlderCrossing.new()
+var quarry_shelf := QuarryShelf.new()
+var hemlock_fork := HemlockFork.new()
 var hole_index := 0
 var state := AIM
 var ball := Vector2.ZERO
@@ -142,6 +154,12 @@ func surface(p: Vector2) -> String:
 		return mirror_pond.surface(p)
 	if hole_index == 2:
 		return copper_ridge.surface(p)
+	if hole_index == 3:
+		return alder_crossing.surface(p)
+	if hole_index == 4:
+		return quarry_shelf.surface(p)
+	if hole_index == 5:
+		return hemlock_fork.surface(p)
 	if absf(p.x)>123.0 or p.y<13.0 or p.y>485.0:
 		return "Out of bounds"
 	for shape: Vector4 in hole()["water"]:
