@@ -86,6 +86,7 @@ var shot_fx := ShotFx.new()
 var heartbeat := Heart.new()
 var heartbeat_suspended := false
 var heartbeat_unfocused := false
+var heartbeat_green_chain := false
 var sounds := {}
 var capture_at := -1.0
 var capture_path := ""
@@ -130,6 +131,7 @@ func _ready() -> void:
 		"celebrate": _tone(880,0.65,0.07),
 		"lip": _tone(510,0.073,0.35), "putt_rest": _tone(125,0.115,0.18)}
 	g.changed.connect(func():
+		heartbeat_green_chain = false
 		heartbeat.reset()
 		_refresh_green_view()
 		_refresh_shot_view()
@@ -143,6 +145,7 @@ func _ready() -> void:
 		var had_heartbeat := heartbeat.active_reason != 0
 		var green_carry: bool = e == "land" and heartbeat.after_contact and heartbeat.active_reason == Heart.GALE and g.surface(g.ball) == "Green"
 		if not green_carry and e in ["land","water","tree","lip","cup","putt_rest"]:
+			heartbeat_green_chain = false
 			heartbeat.stop()
 		if e != "putt_rest" or had_heartbeat:
 			_play("celebrate" if e == "cup" and g.shot_outcome in [&"ace", &"chip_in", &"eagle"] else e)
@@ -184,7 +187,13 @@ func _process(dt: float) -> void:
 	var prior: int = g.state
 	g.step(minf(dt,0.05))
 	if prior in [Round.FLIGHT, Round.ROLL] and g.state in [Round.AIM, Round.HOLED, Round.ROUND_DONE]:
-		heartbeat.stop()
+		if g.state == Round.AIM and g.hole_index == 8 and g.strokes == 1 and heartbeat.active_reason == Heart.GALE \
+			and heartbeat.after_contact and g.surface(g.landing) == "Green" and g.surface(g.ball) == "Green":
+			heartbeat_green_chain = true
+			heartbeat.handoff_to_putt("%d:%d" % [g.hole_index,Heart.RECORD])
+		else:
+			heartbeat_green_chain = false
+			heartbeat.stop()
 		var outcome: StringName = g.shot_outcome
 		golfer_look.react(outcome)
 	_tick_heartbeat(minf(dt,0.05))
@@ -253,6 +262,12 @@ func _haptic(duration_ms: int, strength: float) -> void:
 		Input.vibrate_handheld(duration_ms,strength)
 
 func _heartbeat_reason() -> int:
+	if heartbeat_green_chain and g.strokes == 1 and g.surface(g.ball) == "Green":
+		return Heart.RECORD
+	# Don't lose a live cue while the finger is between aiming destinations.
+	# Evaluate a possible layup or off-line putt once the finger lifts.
+	if aim_pointer != -2 and heartbeat.active_reason != 0:
+		return heartbeat.active_reason
 	if g.club == 3:
 		if g.hole_index != Round.HOLES.size()-1 or g.scores.size() != g.hole_index or not arcade_solo \
 			or g.round_picked_up or g.best <= 0 or (online != null and online.has_match()):
@@ -265,7 +280,7 @@ func _heartbeat_reason() -> int:
 		for score: int in g.scores:
 			strokes_if_holed += score
 		return Heart.RECORD if strokes_if_holed < g.best else 0
-	if g.hole_index != 8 or g.ball.distance_to(g.hole()["tee"]) > 1.5:
+	if g.hole_index != 8 or g.strokes != 0 or g.ball.distance_to(g.hole()["tee"]) > 1.5:
 		return 0
 	var aimed: Vector2 = g.ball + g.aim * (g.aim_yards if g.aim_yards > 0.0 else g.distance())
 	if aimed.distance_to(g.cup()) > 29.0:
@@ -289,9 +304,12 @@ func _tick_heartbeat(dt: float) -> void:
 	var linger: bool = (heartbeat.active_reason == Heart.GALE and (g.state == Round.FLIGHT \
 		or (g.state == Round.ROLL and g.surface(g.ball) == "Green"))) \
 		or (heartbeat.active_reason == Heart.RECORD and g.state == Round.ROLL)
-	heartbeat.tick(dt,"%d:%d" % [g.hole_index,Heart.RECORD if g.club == 3 else Heart.GALE],reason,_swing_active(),not g.muted,linger)
+	heartbeat.tick(dt,"%d:%d" % [g.hole_index,Heart.RECORD if g.club == 3 or heartbeat_green_chain else Heart.GALE],reason,_swing_active(),not g.muted,linger)
 
 func _shot_contact_feedback() -> void:
+	if heartbeat_green_chain and g.shot_club != 3:
+		heartbeat_green_chain = false
+		heartbeat.stop()
 	var had_heartbeat := heartbeat.contact()
 	match g.shot_contact:
 		&"pure":

@@ -56,6 +56,13 @@ func stop() -> void:
 	phase = 0.0
 	dwell = 0.0
 
+func handoff_to_putt(context_key: String) -> void:
+	# Keep the beat position and any running thump; only the shot context changes.
+	key = context_key
+	active_reason = RECORD
+	after_contact = false
+	spent = true
+
 func contact() -> bool:
 	if active_reason == 0:
 		return false
@@ -79,7 +86,10 @@ func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bo
 		if not sound_on:
 			player.stop()
 	elif reason == 0:
+		var target_changed := active_reason != 0
 		stop()
+		if target_changed:
+			spent = false
 		return
 	elif active_reason == 0:
 		if spent:
