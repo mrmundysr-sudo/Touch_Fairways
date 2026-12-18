@@ -49,6 +49,7 @@ const CLUBS: Array[Dictionary] = [
 ]
 enum { AIM, METER, STRIKE_READY, FLIGHT, ROLL, HOLED, ROUND_DONE, ARMED }
 const MAX_STROKES := 12
+const NEAR_MISS_YARDS := 0.18
 const POWER_SWEEP := 0.93
 const RETURN_SWEEP := 0.72
 const CONTACT_WINDOW := 0.042
@@ -589,6 +590,41 @@ func step(dt: float) -> void:
 						event.emit("putt_rest")
 					_finish_lie()
 
+## Presentation forecast only: sample the predicted ground path, not the aim line.
+## A flash is an opportunity, never a promise that the cup will take the ball.
+func camera_opportunity() -> bool:
+	if state not in [FLIGHT,ROLL] or (strokes != 1 and strokes > int(hole()["par"])-2):
+		return false
+	if shot_club == 3:
+		var prev := shot_start
+		for i in range(1,9):
+			var u := float(i)/8.0
+			var p := shot_start.lerp(finish,u) + putt_lateral * pow(u,1.75)
+			if surface(p) in ["Water","Out of bounds"]:
+				return false
+			if Geometry2D.get_closest_point_to_segment(cup(),prev,p).distance_to(cup()) <= 2.9:
+				return true
+			prev = p
+		return false
+	if _tree_u <= 1.0 or surface(landing) not in ["Green","Fairway"]:
+		return false
+	var ground_end := landing.lerp(finish,roll_factor(surface(landing))*wet_roll_factor())
+	for i in range(1,5):
+		var p := landing.lerp(ground_end,float(i)/4.0)
+		if surface(p) in ["Water","Out of bounds"]:
+			return false
+	return Geometry2D.get_closest_point_to_segment(cup(),landing,ground_end).distance_to(cup()) <= 4.0
+
+func camera_near_miss() -> StringName:
+	if state != AIM or shot_penalty or shot_outcome in [&"pickup",&"water",&"out_of_bounds"]:
+		return &""
+	if _heard_lip:
+		return &"lip"
+	# The mobile game accepts a wider cup than its center pixel. Measure the
+	# inches from that existing capture boundary, rather than shrinking it.
+	var capture_radius := 2.7 if shot_club == 3 else 1.3
+	return &"short" if surface(ball) == "Green" and distance()-capture_radius <= NEAR_MISS_YARDS else &""
+
 func _penalty() -> bool:
 	var kind := surface(ball)
 	if kind != "Water" and kind != "Out of bounds":
@@ -647,7 +683,7 @@ func _score(pickup: bool = false) -> void:
 	shot_outcome = &"pickup" if pickup else &"ace" if strokes == 1 else &"eagle" if strokes <= int(hole()["par"]) - 2 else &"chip_in" if chip else &"holed"
 	match shot_outcome:
 		&"pickup": message = "Stroke limit reached"
-		&"ace": message = "HOLE IN ONE!"
+		&"ace": message = "HOLE-IN-ONE!"
 		&"eagle": message = "EAGLE!"
 		&"chip_in": message = "CHIP IN!"
 		_: message = "In the cup!"

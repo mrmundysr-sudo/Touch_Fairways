@@ -344,7 +344,7 @@ func react(outcome: StringName) -> void:
 		return
 	if outcome in [&"ace", &"eagle", &"chip_in", &"holed", &"close", &"green"]:
 		expression = 1
-	elif outcome in [&"water", &"out_of_bounds", &"bunker", &"pickup"]:
+	elif outcome in [&"water", &"out_of_bounds", &"bunker", &"pickup", &"near_miss"]:
 		expression = -1
 	else:
 		expression = 0

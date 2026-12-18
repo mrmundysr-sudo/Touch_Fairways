@@ -1,5 +1,6 @@
 extends CanvasLayer
 signal mirror_changed(compact: bool)
+signal camera_changed(camera_on: bool)
 signal feedback_changed(heartbeat_on: bool, vibration_on: bool)
 const InkImage = preload("res://avatar/ink.gd")
 const CropMaterial = preload("res://avatar/crop_preview.gdshader")
@@ -52,6 +53,7 @@ var initial_custom := false
 var mirror_compact := false
 var heartbeat_on := true
 var vibration_on := true
+var camera_on := true
 
 func _ready() -> void:
 	layer = 10
@@ -292,6 +294,10 @@ func show_look() -> void:
 	button("Vibration: " + ("On" if vibration_on else "Off"), func():
 		vibration_on = not vibration_on
 		feedback_changed.emit(heartbeat_on,vibration_on)
+		show_look(), art_row)
+	button("Camera Effects: " + ("On" if camera_on else "Off"), func():
+		camera_on = not camera_on
+		camera_changed.emit(camera_on)
 		show_look(), art_row)
 
 func _toggle_art() -> void:

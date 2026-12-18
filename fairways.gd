@@ -7,6 +7,7 @@ const ArcadeScores = preload("res://arcade_scores.gd")
 const WeatherInk = preload("res://weather_ink.gd")
 const ShotFx = preload("res://shot_fx.gd")
 const Heart = preload("res://heartbeat.gd")
+const CameraFX = preload("res://camera_fx.gd")
 const OnlineUI = preload("res://touchshare/online_ui.gd")
 const HemlockFork = preload("res://hemlock_fork.gd")
 const HemlockPlate = preload("res://art/hemlock-fork.png")
@@ -84,6 +85,8 @@ var storm_audio := AudioStreamPlayer.new()
 var ambient_ink := WeatherInk.new()
 var shot_fx := ShotFx.new()
 var heartbeat := Heart.new()
+var camera_fx := CameraFX.new()
+var rim_tick_at := -100.0
 var heartbeat_suspended := false
 var heartbeat_unfocused := false
 var heartbeat_green_chain := false
@@ -115,6 +118,10 @@ func _ready() -> void:
 		_set_mirror_art(bool(art_prefs.get_value("art","mirror_compact",false)),false)
 	golfer_setup.mirror_changed.connect(_set_mirror_art)
 	golfer_setup.feedback_changed.connect(_set_feedback)
+	golfer_setup.camera_changed.connect(_set_camera_fx)
+	add_child(camera_fx)
+	camera_fx.shot_view = IllustratedShot.grow(-2.0)
+	camera_fx.react_now.connect(golfer_look.react)
 	add_child(heartbeat)
 	heartbeat.tap_haptic.connect(_haptic)
 	stage.z_index = -1
@@ -127,10 +134,12 @@ func _ready() -> void:
 	storm_audio.stream = _tone(49, 1.60, 0.27)
 	sounds = {"strike": _tone(720,0.075,0.22), "miss": _tone(206,0.13,0.40),
 		"putt": _tone(350,0.055,0.16), "land": _tone(153,0.100,0.28),
-		"water": _tone(96,0.24,0.32), "tree": _tone(119,0.125,0.92), "cup": _tone(783,0.45,0.11),
+		"water": _tone(96,0.24,0.32), "tree": _tone(119,0.125,0.92), "cup": CameraFX.cup_rattle(),
 		"celebrate": _tone(880,0.65,0.07),
 		"lip": _tone(510,0.073,0.35), "putt_rest": _tone(125,0.115,0.18)}
 	g.changed.connect(func():
+		camera_fx.cancel()
+		camera_fx.shot_view = (IllustratedShot if g.hole_index in IllustratedHoles else View).grow(-2.0)
 		heartbeat_green_chain = false
 		heartbeat.reset()
 		_refresh_green_view()
@@ -147,8 +156,10 @@ func _ready() -> void:
 		if not green_carry and e in ["land","water","tree","lip","cup","putt_rest"]:
 			heartbeat_green_chain = false
 			heartbeat.stop()
+		if e == "lip":
+			rim_tick_at = clock
 		if e != "putt_rest" or had_heartbeat:
-			_play("celebrate" if e == "cup" and g.shot_outcome in [&"ace", &"chip_in", &"eagle"] else e)
+			_play("celebrate" if e == "cup" and g.shot_outcome == &"chip_in" else e)
 		if e == "cup" and g.state == Round.ROUND_DONE and (online == null or not online.has_match()):
 			_save_best())
 	var cfg := ConfigFile.new()
@@ -157,6 +168,8 @@ func _ready() -> void:
 		g.muted = bool(cfg.get_value("prefs","muted",false))
 		heartbeat.enabled = bool(cfg.get_value("prefs","heartbeat_effects",true))
 		heartbeat.vibrating = bool(cfg.get_value("prefs","vibration",true))
+		camera_fx.enabled = bool(cfg.get_value("prefs","camera_effects",true))
+	golfer_setup.camera_on = camera_fx.enabled
 	golfer_setup.heartbeat_on = heartbeat.enabled
 	golfer_setup.vibration_on = heartbeat.vibrating
 	arcade.read()
@@ -184,6 +197,7 @@ func _set_mirror_art(compact: bool, save: bool = true) -> void:
 
 func _process(dt: float) -> void:
 	clock += dt
+	camera_fx.tick(minf(dt,0.05),not g.muted)
 	var prior: int = g.state
 	g.step(minf(dt,0.05))
 	if prior in [Round.FLIGHT, Round.ROLL] and g.state in [Round.AIM, Round.HOLED, Round.ROUND_DONE]:
@@ -194,8 +208,7 @@ func _process(dt: float) -> void:
 		else:
 			heartbeat_green_chain = false
 			heartbeat.stop()
-		var outcome: StringName = g.shot_outcome
-		golfer_look.react(outcome)
+		_present_shot_result(g.shot_outcome)
 	_tick_heartbeat(minf(dt,0.05))
 	golfer_look.step(dt)
 	_refresh_green_view()
@@ -207,6 +220,26 @@ func _process(dt: float) -> void:
 	if capture_at > 0.0 and clock > capture_at:
 		capture_at = -1.0
 		_capture()
+
+func _camera_available() -> bool:
+	return camera_fx.enabled and not heartbeat_suspended and not heartbeat_unfocused
+
+func _present_shot_result(outcome: StringName) -> void:
+	if outcome in [&"ace",&"eagle"]:
+		if _camera_available():
+			camera_fx.result(&"celebration",outcome,0.27)
+		else:
+			golfer_look.react(outcome)
+		return
+	var near: StringName = g.camera_near_miss()
+	if near != &"":
+		g.message = "LIP-OUT" if near == &"lip" else "JUST SHORT"
+		if _camera_available():
+			camera_fx.result(&"near_miss",&"near_miss",maxf(0.05,0.10-(clock-rim_tick_at)) if near == &"lip" else 0.065)
+		else:
+			golfer_look.react(&"near_miss")
+		return
+	golfer_look.react(outcome)
 
 func _capture() -> void:
 	await RenderingServer.frame_post_draw
@@ -238,16 +271,22 @@ func _play(key: String) -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED:
+			_quiet_camera()
 			heartbeat_suspended = true
 			heartbeat.stop()
 		NOTIFICATION_APPLICATION_RESUMED:
 			heartbeat_suspended = false
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_quiet_camera()
 			heartbeat_unfocused = true
 			heartbeat.stop()
 		NOTIFICATION_APPLICATION_FOCUS_IN:
 			heartbeat_unfocused = false
-		NOTIFICATION_PAUSED, NOTIFICATION_EXIT_TREE:
+		NOTIFICATION_PAUSED:
+			_quiet_camera()
+			heartbeat.stop()
+		NOTIFICATION_EXIT_TREE:
+			camera_fx.cancel()
 			heartbeat.stop()
 
 func _set_feedback(heartbeat_on: bool, vibration_on: bool) -> void:
@@ -256,6 +295,18 @@ func _set_feedback(heartbeat_on: bool, vibration_on: bool) -> void:
 	if not heartbeat_on:
 		heartbeat.stop()
 	_prefs()
+
+func _set_camera_fx(enabled: bool) -> void:
+	camera_fx.enabled = enabled
+	if not enabled:
+		_quiet_camera()
+	_prefs()
+
+func _quiet_camera() -> void:
+	var deferred_reaction := camera_fx.pending_reaction
+	camera_fx.cancel()
+	if deferred_reaction != &"":
+		golfer_look.react(deferred_reaction)
 
 func _haptic(duration_ms: int, strength: float) -> void:
 	if heartbeat.vibrating and (OS.has_feature("android") or OS.has_feature("ios")):
@@ -307,6 +358,8 @@ func _tick_heartbeat(dt: float) -> void:
 	heartbeat.tick(dt,"%d:%d" % [g.hole_index,Heart.RECORD if g.club == 3 or heartbeat_green_chain else Heart.GALE],reason,_swing_active(),not g.muted,linger)
 
 func _shot_contact_feedback() -> void:
+	rim_tick_at = -100.0
+	camera_fx.contact(_camera_available() and g.camera_opportunity(),not g.muted)
 	if heartbeat_green_chain and g.shot_club != 3:
 		heartbeat_green_chain = false
 		heartbeat.stop()
@@ -334,6 +387,7 @@ func _prefs() -> void:
 	cfg.set_value("prefs","muted",g.muted)
 	cfg.set_value("prefs","heartbeat_effects",heartbeat.enabled)
 	cfg.set_value("prefs","vibration",heartbeat.vibrating)
+	cfg.set_value("prefs","camera_effects",camera_fx.enabled)
 	cfg.save("user://fairways.cfg")
 
 func _input(event: InputEvent) -> void:
