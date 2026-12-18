@@ -223,13 +223,13 @@ func _input(event: InputEvent) -> void:
 	if golfer_setup.visible:
 		return
 	if event is InputEventScreenTouch:
-		if event.pressed and event.index == 0:
+		if event.pressed and not event.canceled and event.index == 0:
 			_pointer_down(event.position, 0)
-		elif not event.pressed and aim_pointer == event.index:
+		elif (not event.pressed or event.canceled) and aim_pointer == event.index:
 			aim_pointer = -2
 	elif event is InputEventScreenDrag and aim_pointer == event.index:
 		_drag_aim(event.position)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if event.pressed:
 			_pointer_down(event.position, -1)
 		elif aim_pointer == -1:
@@ -251,9 +251,15 @@ func aim_circle() -> Vector2:
 	var position := world(g.ball + g.aim * g.aim_distance())
 	return position.clamp(bounds.position, bounds.end)
 
+func _aim_visible() -> bool:
+	return g.state == Round.AIM
+
+func _swing_active() -> bool:
+	return g.state in [Round.ARMED, Round.METER, Round.STRIKE_READY]
+
 func _pointer_down(at: Vector2, pointer: int) -> void:
-	if online != null and online.input_blocked(at) and g.state not in [Round.ARMED, Round.METER, Round.STRIKE_READY]: return
-	if g.state == Round.AIM and at.distance_to(aim_circle()) <= AimGrabRadius:
+	if online != null and online.input_blocked(at): return
+	if _aim_visible() and at.distance_to(aim_circle()) <= AimGrabRadius:
 		aim_pointer = pointer
 		aim_grab_start = at
 		aim_grab_offset = aim_circle() - at
@@ -276,6 +282,9 @@ func _swing_control() -> void:
 	if g.state == Round.AIM:
 		golfer_look.reset_view()
 	aim_pointer = -2
+	if _swing_active():
+		g.cancel_swing()
+		return
 	if online != null and online.intercept_swing(): return
 	if g.state == Round.ROUND_DONE:
 		arcade_mode = ""
@@ -289,14 +298,16 @@ func _swing_control() -> void:
 func tap(point: Vector2) -> void:
 	if g.state == Round.ROUND_DONE and _arcade_tap(point):
 		return
-	# Swing arms the sequence. Once armed, a tap
-	# anywhere advances it before aim, club or Sound can consume that tap.
-	if g.state in [Round.ARMED, Round.METER, Round.STRIKE_READY]:
-		if online == null or online.can_shoot(): g.swing_button()
-		return
 	var illustrated: bool = g.hole_index in IllustratedHoles
-	var sound := IllustratedSound if illustrated else SoundButton.grow(5)
 	var swing := IllustratedSwing if illustrated else SwingButton
+	if _swing_active():
+		if swing.grow(2).has_point(point):
+			_swing_control()  # AIM returns to drag-to-aim without a stroke.
+		elif (map_bounds() if illustrated else Track).has_point(point):
+			if online == null or (not online.input_blocked(point) and online.can_shoot()):
+				g.swing_button()
+		return
+	var sound := IllustratedSound if illustrated else SoundButton.grow(5)
 	var club := IllustratedClub if illustrated else ClubButton
 	if g.state == Round.AIM and golfer_look.view_mode == 0 and GolferButton.has_point(point):
 		aim_pointer = -2
@@ -529,7 +540,7 @@ func _draw_course() -> void:
 	var flap := 11+sin(clock*4)*2.2
 	draw_colored_polygon(PackedVector2Array([pin-Vector2(0,19),pin+Vector2(flap,-15),pin-Vector2(0,10)]),Color("#e87564"))
 	var ground := world(g.ball)
-	if g.state in [Round.AIM, Round.ARMED, Round.METER, Round.STRIKE_READY]:
+	if _aim_visible():
 		var ghost := aim_circle()
 		for i in range(1,26):
 			var p := ground.lerp(ghost,float(i)/26)
@@ -633,9 +644,7 @@ func _draw_illustrated() -> void:
 	text(Vector2(32, 471), Round.CLUBS[g.club]["name"], 20, ivory)
 	var action := "SWING"
 	match g.state:
-		Round.ARMED: action = "TAP TO START"
-		Round.METER: action = "LOCK POWER"
-		Round.STRIKE_READY: action = "STRIKE"
+		Round.ARMED, Round.METER, Round.STRIKE_READY: action = "AIM"
 		Round.HOLED: action = "NEXT HOLE"
 		Round.ROUND_DONE: action = "PLAY AGAIN"
 		Round.FLIGHT, Round.ROLL: action = "IN PLAY"
@@ -767,9 +776,7 @@ func _draw_controls() -> void:
 	panel(self,SwingButton,Yellow if enabled else Color("#355351"),Color("#92ae4f") if enabled else Color("#527468"))
 	var action := "SWING"
 	match g.state:
-		Round.ARMED: action = "TAP TO START"
-		Round.METER: action = "LOCK POWER"
-		Round.STRIKE_READY: action = "STRIKE"
+		Round.ARMED, Round.METER, Round.STRIKE_READY: action = "AIM"
 		Round.HOLED: action = "NEXT HOLE"
 		Round.ROUND_DONE: action = "PLAY AGAIN"
 		Round.FLIGHT, Round.ROLL: action = "IN PLAY"

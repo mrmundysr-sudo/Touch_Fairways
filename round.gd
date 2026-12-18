@@ -309,7 +309,7 @@ func cancel_swing() -> void:
 func arm_swing() -> void:
 	if state == AIM:
 		state = ARMED
-		message = "Ready. Tap anywhere to start."
+		message = "Tap the course to start."
 
 func swing_button() -> void:
 	match state:
@@ -317,7 +317,7 @@ func swing_button() -> void:
 			shot_conditions = conditions_packet()
 			meter_time = 0.0
 			state = METER
-			message = "Tap anywhere to putt." if club == 3 else "Tap anywhere to lock power."
+			message = "Tap the course to putt." if club == 3 else "Tap the course to lock power."
 		METER:
 			if club == 3:
 				launch(meter())
@@ -326,7 +326,7 @@ func swing_button() -> void:
 				power = maxf(0.055, locked_cursor)
 				meter_time = 0.0
 				state = STRIKE_READY
-				message = "Tap anywhere at the white tick."
+				message = "Tap the course at the white tick."
 		STRIKE_READY:
 			launch(power, contact_error())
 		HOLED, ROUND_DONE:

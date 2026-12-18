@@ -27,10 +27,10 @@ func verify() -> void:
 	assert(r.state == Round.ARMED)
 	game.tap(game.world(target))
 	r.step(0.56 * Round.POWER_SWEEP)
-	game.tap(Vector2(234,455))
+	game.tap(game.world(target))
 	assert(r.state == Round.STRIKE_READY and r.strokes == 0 and r.ball == Vector2.ZERO)
 	r.step(r.locked_cursor * Round.RETURN_SWEEP)
-	game.tap(Vector2(234,455))
+	game.tap(game.world(target))
 	assert(r.state == Round.FLIGHT and r.strokes == 1)
 	for i in 300:
 		if r.state == Round.AIM: break
