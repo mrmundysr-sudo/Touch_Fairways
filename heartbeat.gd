@@ -125,4 +125,4 @@ func paint(canvas: CanvasItem, bounds: Rect2) -> void:
 	var rim := Color("#ffd798")
 	for i in 3:
 		var opacity := pulse * (1.0 - float(i) * 0.23)
-		canvas.draw_rect(bounds.grow(float(i) * 1.35),Color(rim,opacity),1.15,true)
+		canvas.draw_rect(bounds.grow(float(i) * 1.35),Color(rim,opacity),false,1.15,true)
