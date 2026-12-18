@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="studio.mundymorning.media">
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <application>
+        <meta-data android:name="org.godotengine.plugin.v2.FairwaysMedia" android:value="studio.mundymorning.media.FairwaysMedia"/>
+        <provider android:name="studio.mundymorning.media.ShareProvider"
+            android:authorities="${applicationId}.touchmedia" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name="studio.mundymorning.media.ScanActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:screenOrientation="sensorLandscape"/>
+        <activity android:name="studio.mundymorning.media.InviteActivity" android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="touchfairways" android:host="j" android:pathPrefix="/touch-fairways/"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
