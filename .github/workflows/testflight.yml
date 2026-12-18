@@ -1,0 +1,100 @@
+name: Touch Fairways Internal TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version
+        type: string
+        required: true
+        default: '0.1.35'
+      build:
+        description: Unique App Store Connect build number
+        type: string
+        required: true
+        default: '36'
+permissions:
+  contents: read
+concurrency:
+  group: touch-fairways-ios-testflight
+  cancel-in-progress: false
+jobs:
+  fairways-ios:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    environment: touch-fairways-testflight
+    env:
+      APPLE_TEAM_ID: 2M956232BT
+      APP_VERSION: ${{ inputs.version }}
+      APP_BUILD_NUMBER: ${{ inputs.build }}
+    steps:
+      - name: Check out Touch Fairways
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot and its matching iOS template
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fsSL --retry 3 -o godot.zip "$base/Godot_v4.7.2-stable_macos.universal.zip"
+          unzip -q godot.zip
+          curl -fsSL --retry 3 -o templates.tpz "$base/Godot_v4.7.2-stable_export_templates.tpz"
+          d="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
+          mkdir -p "$d"
+          unzip -j -q templates.tpz templates/ios.zip templates/version.txt -d "$d"
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+      - name: Export and validate the Xcode project
+        run: bash tools/build_ios.sh "$RUNNER_TEMP/fairways"
+      - name: Archive and verify the iPhone app
+        run: |
+          set -euo pipefail
+          xcodebuild archive -project "$RUNNER_TEMP/fairways/TouchFairways.xcodeproj" \
+            -scheme TouchFairways -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/TouchFairways.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER"
+          app="$RUNNER_TEMP/TouchFairways.xcarchive/Products/Applications/TouchFairways.app"
+          value() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
+          test "$(value CFBundleIdentifier)" = com.mundymorning.touchfairways
+          test "$(value CFBundleShortVersionString)" = "$APP_VERSION"
+          test "$(value CFBundleVersion)" = "$APP_BUILD_NUMBER"
+          lipo -archs "$app/$(value CFBundleExecutable)" | grep -qw arm64
+          test -s "$app/TouchFairways.pck"
+      - name: Sign and export the archive
+        env:
+          APPLE_PRIVATE_KEY: ${{ secrets.APPLE_SIGNING_PRIVATE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_SIGNING_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_SIGNING_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$APPLE_PRIVATE_KEY" && test -n "$APPLE_KEY_ID" && test -n "$APPLE_ISSUER_ID"
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/fairways-key.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          key="$work/AuthKey_$APPLE_KEY_ID.p8"
+          printf '%s' "$APPLE_PRIVATE_KEY" > "$key"
+          cat > "$work/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>signingStyle</key><string>automatic</string>
+          <key>teamID</key><string>$APPLE_TEAM_ID</string>
+          <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/TouchFairways.xcarchive" \
+            -exportPath "$RUNNER_TEMP/fairways-signed" -exportOptionsPlist "$work/export.plist" \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" \
+            -authenticationKeyID "$APPLE_KEY_ID" -authenticationKeyIssuerID "$APPLE_ISSUER_ID"
+          ipa="$(find "$RUNNER_TEMP/fairways-signed" -maxdepth 1 -type f -name '*.ipa' -print -quit)"
+          test -s "$ipa"
+          echo "FAIRWAYS_IPA=$ipa" >> "$GITHUB_ENV"
+      - name: Upload to App Store Connect for TestFlight
+        uses: apple-actions/upload-testflight-build@v5
+        with:
+          app-path: ${{ env.FAIRWAYS_IPA }}
+          issuer-id: ${{ secrets.APPLE_SIGNING_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPLE_SIGNING_KEY_ID }}
+          api-private-key: ${{ secrets.APPLE_SIGNING_PRIVATE_KEY }}
+          wait-for-processing: 'false'
+
