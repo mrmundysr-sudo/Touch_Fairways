@@ -602,7 +602,7 @@ func camera_opportunity() -> bool:
 			var p := shot_start.lerp(finish,u) + putt_lateral * pow(u,1.75)
 			if surface(p) in ["Water","Out of bounds"]:
 				return false
-			if Geometry2D.get_closest_point_to_segment(cup(),prev,p).distance_to(cup()) <= 2.9:
+			if Geometry2D.get_closest_point_to_segment(cup(),prev,p).distance_to(cup()) <= 4.5:
 				return true
 			prev = p
 		return false
@@ -613,7 +613,7 @@ func camera_opportunity() -> bool:
 		var p := landing.lerp(ground_end,float(i)/4.0)
 		if surface(p) in ["Water","Out of bounds"]:
 			return false
-	return Geometry2D.get_closest_point_to_segment(cup(),landing,ground_end).distance_to(cup()) <= 4.0
+	return Geometry2D.get_closest_point_to_segment(cup(),landing,ground_end).distance_to(cup()) <= 8.0
 
 func camera_near_miss() -> StringName:
 	if state != AIM or shot_penalty or shot_outcome in [&"pickup",&"water",&"out_of_bounds"]:

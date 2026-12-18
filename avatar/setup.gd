@@ -1,6 +1,7 @@
 extends CanvasLayer
 signal mirror_changed(compact: bool)
 signal camera_changed(camera_on: bool)
+signal camera_preview_requested(bounds: Rect2)
 signal feedback_changed(heartbeat_on: bool, vibration_on: bool)
 const InkImage = preload("res://avatar/ink.gd")
 const CropMaterial = preload("res://avatar/crop_preview.gdshader")
@@ -295,10 +296,18 @@ func show_look() -> void:
 		vibration_on = not vibration_on
 		feedback_changed.emit(heartbeat_on,vibration_on)
 		show_look(), art_row)
-	button("Camera Effects: " + ("On" if camera_on else "Off"), func():
+	var camera_toggle := button("Camera Effects: " + ("On" if camera_on else "Off"), func():
 		camera_on = not camera_on
 		camera_changed.emit(camera_on)
 		show_look(), art_row)
+	var camera_test := button("Test Camera",func():
+		if not camera_on:
+			_error("Turn Camera Effects on to test the flash and shutter.")
+		elif not tone_preview.is_empty():
+			camera_preview_requested.emit(tone_preview[0].get_global_rect()),art_row)
+	review_buttons.append_array([camera_toggle,camera_test])
+	for control: Button in art_row.get_children():
+		control.add_theme_font_size_override("font_size",14)
 
 func _toggle_art() -> void:
 	mirror_compact = not mirror_compact
@@ -615,7 +624,7 @@ func _input(event: InputEvent) -> void:
 		if review_touch != -1:
 			get_viewport().set_input_as_handled()
 			return
-		if state == "preview" and slider_touch == -1:
+		if state in ["look","preview"] and slider_touch == -1:
 			for target in review_buttons:
 				if target.get_global_rect().has_point(event.position):
 					review_touch = event.index

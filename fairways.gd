@@ -87,6 +87,7 @@ var ambient_ink := WeatherInk.new()
 var shot_fx := ShotFx.new()
 var heartbeat := Heart.new()
 var camera_fx := CameraFX.new()
+var camera_layer := CanvasLayer.new()
 var rim_tick_at := -100.0
 var heartbeat_suspended := false
 var heartbeat_unfocused := false
@@ -120,7 +121,10 @@ func _ready() -> void:
 	golfer_setup.mirror_changed.connect(_set_mirror_art)
 	golfer_setup.feedback_changed.connect(_set_feedback)
 	golfer_setup.camera_changed.connect(_set_camera_fx)
-	add_child(camera_fx)
+	golfer_setup.camera_preview_requested.connect(_preview_camera_fx)
+	camera_layer.layer = 11
+	add_child(camera_layer)
+	camera_layer.add_child(camera_fx)
 	camera_fx.shot_view = IllustratedShot.grow(-2.0)
 	camera_fx.react_now.connect(golfer_look.react)
 	add_child(heartbeat)
@@ -199,6 +203,8 @@ func _set_mirror_art(compact: bool, save: bool = true) -> void:
 
 func _process(dt: float) -> void:
 	clock += dt
+	if camera_fx.preview_rect.has_area() and not golfer_setup.visible:
+		camera_fx.cancel()
 	camera_fx.tick(minf(dt,0.05),not g.muted)
 	var prior: int = g.state
 	g.step(minf(dt,0.05))
@@ -297,6 +303,10 @@ func _set_feedback(heartbeat_on: bool, vibration_on: bool) -> void:
 	if not heartbeat_on:
 		heartbeat.stop()
 	_prefs()
+
+func _preview_camera_fx(bounds: Rect2) -> void:
+	if camera_fx.preview(bounds,not g.muted):
+		golfer_setup._error("Flash only: turn Sound on for the shutter." if g.muted else "Test flash and shutter.")
 
 func _set_camera_fx(enabled: bool) -> void:
 	camera_fx.enabled = enabled
@@ -466,6 +476,7 @@ func tap(point: Vector2) -> void:
 	if g.state == Round.AIM and golfer_look.view_mode == 0 and GolferButton.has_point(point):
 		aim_pointer = -2
 		heartbeat.stop()
+		_quiet_camera()
 		golfer_setup.open()
 	elif sound.grow(2).has_point(point):
 		g.muted = not g.muted

@@ -3,10 +3,12 @@ extends Node2D
 signal flashed(kind: StringName)
 signal react_now(outcome: StringName)
 
-const DURATION := 0.108
-const MIN_DARK := 0.30
+const DURATION := 0.18
+const BRIGHT_HOLD := 0.035
+const MIN_DARK := 0.38
 var enabled := true
 var shot_view := Rect2(19,187,288,198)
+var preview_rect := Rect2()
 var pending_kind: StringName
 var pending_reaction: StringName
 var delay := 0.0
@@ -18,11 +20,11 @@ var player := AudioStreamPlayer.new()
 func _ready() -> void:
 	z_index = 8
 	add_child(player)
-	player.volume_db = -18.0
+	player.volume_db = -9.0
 	player.stream = shutter()
 
 func shutter() -> AudioStreamWAV:
-	return _mechanical([0.004,0.019,0.044],[1460.0,780.0,1190.0],0.105,31)
+	return _mechanical([0.003,0.026,0.058],[1740.0,980.0,1330.0],0.125,31)
 
 static func cup_rattle() -> AudioStreamWAV:
 	return _mechanical([0.008,0.053,0.096,0.162],[760.0,490.0,993.0,610.0],0.25,89)
@@ -52,6 +54,7 @@ static func _mechanical(hits: Array, pitches: Array, duration: float, seed_value
 func cancel() -> void:
 	pending_kind = &""
 	pending_reaction = &""
+	preview_rect = Rect2()
 	remaining = 0.0
 	player.stop()
 	queue_redraw()
@@ -60,6 +63,13 @@ func contact(opportunity: bool, sound_on: bool) -> void:
 	cancel()
 	if enabled and opportunity and since_flash >= MIN_DARK:
 		_flash(&"chance",sound_on)
+
+func preview(shot_rect: Rect2, sound_on: bool) -> bool:
+	if not enabled or since_flash < MIN_DARK or not shot_rect.has_area():
+		return false
+	preview_rect = shot_rect
+	_flash(&"preview",sound_on)
+	return true
 
 func result(kind: StringName, outcome: StringName, wait_seconds: float) -> void:
 	if not enabled:
@@ -88,16 +98,17 @@ func tick(dt: float, sound_on: bool) -> void:
 			react_now.emit(outcome)
 
 func _flash(kind: StringName, sound_on: bool) -> void:
-	peak = 0.44 if kind == &"celebration" else 0.17 if kind == &"near_miss" else 0.28
+	peak = 0.74 if kind in [&"celebration",&"preview"] else 0.30 if kind == &"near_miss" else 0.50
 	remaining = DURATION
 	since_flash = 0.0
 	flashed.emit(kind)
 	if sound_on and DisplayServer.get_name() != "headless":
-		player.volume_db = -23.0 if kind == &"near_miss" else -18.0
+		player.volume_db = -14.0 if kind == &"near_miss" else -9.0
 		player.play()
 	queue_redraw()
 
 func _draw() -> void:
 	if remaining > 0.0:
-		var opacity := peak * pow(remaining / DURATION,1.9)
-		draw_rect(shot_view,Color(1.0,0.962,0.86,opacity))
+		var bounds := preview_rect if preview_rect.has_area() else shot_view
+		var opacity := peak * pow(clampf(remaining / (DURATION-BRIGHT_HOLD),0.0,1.0),1.45)
+		draw_rect(bounds,Color(1.0,0.965,0.88,opacity))
