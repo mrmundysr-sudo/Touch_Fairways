@@ -7,6 +7,7 @@ const RECORD := 2
 const SECOND_TAP := 0.15
 const MAX_CUE := 7.0
 const WARMUP := 0.34
+const INTENSITY := 3.0
 
 var enabled := true
 var vibrating := true
@@ -61,7 +62,7 @@ func contact() -> bool:
 	after_contact = true
 	pulse = 0.0
 	# No haptic can be scheduled after this point. Attenuate any thump in progress.
-	player.volume_db = -35.0
+	player.volume_db = -35.0 + linear_to_db(INTENSITY)
 	return true
 
 func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bool, linger_allowed: bool) -> void:
@@ -108,16 +109,16 @@ func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bo
 		player.stop()
 	var since := phase if phase < SECOND_TAP else phase - SECOND_TAP
 	var strength := 0.26 if armed else 0.18
-	pulse = 0.0 if after_contact else strength * (1.0 if phase < SECOND_TAP else 0.67) * pow(maxf(0.0,1.0-since/0.16),1.8)
+	pulse = 0.0 if after_contact else INTENSITY * strength * (1.0 if phase < SECOND_TAP else 0.67) * pow(maxf(0.0,1.0-since/0.16),1.8)
 
 func _beat(which: int, armed: bool, sound_on: bool) -> void:
 	if sound_on and DisplayServer.get_name() != "headless":
-		player.volume_db = (-36.5 if after_contact else (-26.0 if armed else -30.0)) - float(which)*2.0
+		player.volume_db = (-36.5 if after_contact else (-26.0 if armed else -30.0)) - float(which)*2.0 + linear_to_db(INTENSITY)
 		player.stream = clips[which]
 		player.play()
 	if not after_contact and vibrating:
 		var strength := 0.24 if armed else 0.18
-		tap_haptic.emit(13 if which == 0 else 10,strength if which == 0 else strength * 0.74)
+		tap_haptic.emit(13 if which == 0 else 10,INTENSITY * strength * (1.0 if which == 0 else 0.74))
 
 func paint(canvas: CanvasItem, bounds: Rect2) -> void:
 	if pulse <= 0.0:
