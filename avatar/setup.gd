@@ -33,6 +33,12 @@ var temp_photo_allowed := false
 var zoom := DEFAULT_ZOOM
 var shift_x := 0.5
 var shift_y := 0.5
+var slot := 0
+var media_slot := 0
+var media_golfer := ""
+var recrop_existing := false
+var ghost_watch: TextureRect
+var edits := {}
 var initial_golfer := "male"
 var initial_shade := 0.0
 var initial_preset := "classic"
@@ -119,6 +125,8 @@ func open() -> void:
 	initial_shade = look.shade
 	initial_preset = look.preset
 	initial_custom = look.custom
+	slot = 0
+	edits.clear()
 	visible = true
 	show_look()
 
@@ -140,28 +148,67 @@ func _dismiss() -> void:
 	pending_ink = null
 	ink_texture = null
 	tone_preview.clear()
+	edits.clear()
 	temp_photo_allowed = false
 	visible = false
 
 func _save() -> void:
-	var old = look.face_photo
-	var old_custom: bool = look.custom
-	if pending_ink != null:
-		look.face_photo = ink_texture
-		look.custom = true
-	if look.save_options(pending_ink):
+	if look.write_slots(edits):
 		look.refresh()
 		_dismiss()
 	else:
-		look.face_photo = old
-		look.custom = old_custom
 		_error("Could not save the golfer on this device.")
 
 func _select_golfer(which: String) -> void:
+	if which == look.gender:
+		return
+	if not edits.is_empty():
+		_error("Save this golfer’s photos or cancel before switching.")
+		return
 	pending_ink = null
 	ink_texture = null
+	slot = 0
 	look.choose(which)
 	show_look()
+
+func _set_slot(which: int) -> void:
+	slot = which
+	recrop_existing = false
+	photo = null
+	pending_ink = null
+	ink_texture = null
+	show_look()
+
+func _selected_name() -> String:
+	return look.slot_name(slot).capitalize()
+
+func _capture_instruction() -> String:
+	return "Small, natural smile." if slot == 1 else "A subtle frown or wince." if slot == -1 else "Relaxed, straight-on expression."
+
+func _has_source(slot_index: int) -> bool:
+	if edits.has(slot_index):
+		return not edits[slot_index].is_empty()
+	return FileAccess.file_exists(look.frame_path(slot_index))
+
+func _adjust_saved_crop() -> void:
+	if not _has_source(slot):
+		_error("The older Watching portrait has no original crop. Import or take a replacement to reframe it.")
+		return
+	var crop_fit: Vector3
+	if edits.has(slot):
+		photo = edits[slot]["source"]
+		crop_fit = edits[slot]["fit"]
+	else:
+		photo = Image.load_from_file(look.frame_path(slot))
+		crop_fit = look.fit_for(slot)
+	if photo == null or photo.is_empty():
+		_error("The original photo isn’t available. You can replace this portrait.")
+		return
+	recrop_existing = true
+	zoom = crop_fit.x
+	shift_x = crop_fit.y
+	shift_y = crop_fit.z
+	show_crop()
 
 func _select_style(style: String) -> void:
 	if look.preset == style:
@@ -176,20 +223,25 @@ func _select_style(style: String) -> void:
 	show_look()
 
 func _premade() -> void:
-	pending_ink = null
-	ink_texture = null
 	look.custom = false
-	_render_previews()
+	show_look()
+
+func _enable_selfies() -> void:
+	look.custom = look.face_photo != null
+	show_look()
 
 func _forget() -> void:
+	var target := slot
 	var confirm := ConfirmationDialog.new()
-	confirm.title = "Remove the saved face?"
-	confirm.dialog_text = "This deletes the inked portrait for this golfer from this device."
+	confirm.title = "Remove %s selfie?" % _selected_name()
+	confirm.dialog_text = "Only this slot will be removed when you save the golfer."
 	add_child(confirm)
 	confirm.confirmed.connect(func():
-		look.remove_selfie()
-		initial_custom = false
-		_premade())
+		look.clear_slot(target)
+		edits[target] = {}
+		pending_ink = null
+		ink_texture = null
+		show_look())
 	confirm.close_requested.connect(confirm.queue_free)
 	confirm.canceled.connect(confirm.queue_free)
 	confirm.confirmed.connect(confirm.queue_free)
@@ -197,20 +249,26 @@ func _forget() -> void:
 
 func show_look() -> void:
 	state = "look"
-	_heading("Golfer setup", "Pick a golfer and preview their three reactions. The illustrated face is the default.")
+	_heading("Golfer setup", "One Watching selfie is enough. Optional reactions use a small head lift or dip if left empty.")
+	_error(_selected_name() + ": " + _capture_instruction() + " Use the same angle and lighting.")
 	var choices := _row()
 	button(("✓  " if look.gender == "male" else "") + "Male golfer", _select_golfer.bind("male"), choices)
 	button(("✓  " if look.gender == "female" else "") + "Female golfer", _select_golfer.bind("female"), choices)
 	button(("✓  " if look.preset == "classic" else "") + "Classic portrait", _select_style.bind("classic"), choices)
 	button(("✓  " if look.preset == "deep" else "") + "Deep-tone portrait", _select_style.bind("deep"), choices)
-	button("Use premade face", _premade, choices)
-	_build_previews(108)
+	if not look.custom and look.face_photo != null:
+		button("Use saved selfies", _enable_selfies, choices)
+	else:
+		button("Use premade face", _premade, choices)
+	_build_previews(96,true)
 	_add_tone()
 	var controls := _row()
 	button("Take selfie", _take, controls)
 	button("Import photo", _import, controls)
-	if FileAccess.file_exists(look.face_path(look.gender)):
-		button("Delete saved face", _forget, controls)
+	if _has_source(slot):
+		button("Adjust crop", _adjust_saved_crop, controls)
+	if look.slot_texture(slot) != null:
+		button("Remove", _forget, controls)
 	button("Cancel", _close, controls)
 	button("Save golfer", _save, controls)
 	var art_row := _row()
@@ -222,7 +280,7 @@ func _toggle_art() -> void:
 	mirror_changed.emit(mirror_compact)
 	show_look()
 
-func _build_previews(height: int) -> void:
+func _build_previews(height: int, selectable: bool = false) -> void:
 	tone_preview.clear()
 	var previews := _row()
 	for name in ["Watching", "Pleased", "Disappointed"]:
@@ -231,14 +289,19 @@ func _build_previews(height: int) -> void:
 		previews.add_child(col)
 		var t := _picture(null, Vector2(224,height))
 		col.add_child(t)
-		col.add_child(label(name,16))
+		var index := 0 if name == "Watching" else 1 if name == "Pleased" else -1
+		if selectable:
+			var caption: String = name + (" ✓" if look.slot_texture(index) != null else " (optional)" if index != 0 else " (main)")
+			button(("› " if index == slot else "")+caption,_set_slot.bind(index),col)
+		else:
+			col.add_child(label(name,16))
 		tone_preview.append(t)
 	_render_previews()
 
 func _render_previews() -> void:
 	for i in tone_preview.size():
 		if is_instance_valid(tone_preview[i]):
-			look.preview(tone_preview[i], [0,1,-1][i], ink_texture)
+			look.preview(tone_preview[i], [0,1,-1][i])
 
 func _add_tone() -> void:
 	var skin := _row()
@@ -253,23 +316,25 @@ func _add_tone() -> void:
 		look.skin_warmth = value
 		look.apply_colours()
 		_render_previews())
-	if pending_ink != null or (look.custom and look.face_photo != null):
+	if look.slot_texture(slot) != null:
 		var face := _row()
-		var face_label := label("Selfie",16)
+		var face_label := label("Selfie · "+_selected_name(),14)
 		face_label.custom_minimum_size.x = 91
 		face.add_child(face_label)
-		_slider(face, "Darker", "Lighter", -0.64, 0.70, look.face_light, func(value):
-			look.face_light = value
+		var adjustments: Vector2 = look.settings_for(slot)
+		_slider(face, "Darker", "Lighter", -0.64, 0.70, adjustments.x, func(value):
+			look.tune_slot(slot,Vector2(value,look.settings_for(slot).y))
 			look.apply_colours()
 			_render_previews())
-		_slider(face, "Cooler", "Warmer", -1.0, 1.0, look.face_warmth, func(value):
-			look.face_warmth = value
+		_slider(face, "Cooler", "Warmer", -1.0, 1.0, adjustments.y, func(value):
+			look.tune_slot(slot,Vector2(look.settings_for(slot).x,value))
 			look.apply_colours()
 			_render_previews())
 		button("Match selfie to skin", _auto_match, face)
 
 func _auto_match() -> void:
-	look.match_face_to_skin()
+	look.match_face_to_skin(false)
+	look.tune_slot(slot,Vector2.ZERO)
 	look.apply_colours()
 	if state == "preview":
 		_show_ink_preview()
@@ -302,15 +367,25 @@ func _picture(texture: Texture2D, extent: Vector2) -> TextureRect:
 	return t
 
 func _take() -> void:
+	if slot != 0 and look.face_photo == null:
+		_error("Add the Watching selfie first.")
+		return
 	if media != null:
 		temp_photo_allowed = true
+		media_slot = slot
+		media_golfer = look.gender
 		media.take_selfie()
 	else:
 		_error("A camera is not connected. Import a selfie to continue.")
 
 func _import() -> void:
+	if slot != 0 and look.face_photo == null:
+		_error("Add the Watching selfie first.")
+		return
 	if media != null:
 		temp_photo_allowed = true
+		media_slot = slot
+		media_golfer = look.gender
 		media.pick_selfie()
 		return
 	var d := FileDialog.new()
@@ -324,7 +399,8 @@ func _import() -> void:
 	d.popup_centered_ratio(0.74)
 
 func _on_camera_result(path: String) -> void:
-	if visible and temp_photo_allowed:
+	if visible and temp_photo_allowed and look.gender == media_golfer:
+		slot = media_slot
 		load_photo(path)
 	if media != null and media.has_method("discard_selfie"):
 		media.discard_selfie(path)
@@ -341,6 +417,7 @@ func load_photo(path: String) -> void:
 		var factor := 1400.0 / side
 		candidate.resize(maxi(1,roundi(candidate.get_width()*factor)), maxi(1,roundi(candidate.get_height()*factor)), Image.INTERPOLATE_LANCZOS)
 	photo = candidate
+	recrop_existing = false
 	zoom = DEFAULT_ZOOM
 	shift_x = 0.50
 	shift_y = 0.50
@@ -348,7 +425,8 @@ func load_photo(path: String) -> void:
 
 func show_crop() -> void:
 	state = "crop"
-	_heading("Frame your selfie", "Fit both eyes, both cheeks and the full chin inside the square. Leave a little room above the brows.")
+	_heading("Frame your "+_selected_name()+" selfie", _capture_instruction()+" Keep the same angle and lighting for all three.")
+	_error("Line up both eyes with the circles. Keep both cheeks and the full chin inside the square.")
 	var row := _row()
 	var left := VBoxContainer.new()
 	left.custom_minimum_size.x = 255
@@ -363,6 +441,23 @@ func show_crop() -> void:
 	source_texture = ImageTexture.create_from_image(photo)
 	crop_preview.texture = source_texture
 	left.add_child(crop_preview)
+	ghost_watch = null
+	if slot != 0 and look.face_photo != null:
+		var watch_ref: Texture2D = look.face_photo
+		var watch_source: Image = null
+		var fit: Vector3 = look.fit_for(0)
+		if edits.has(0) and not edits[0].is_empty():
+			watch_source = edits[0]["source"]
+			fit = edits[0]["fit"]
+		elif FileAccess.file_exists(look.frame_path(0)):
+			watch_source = Image.load_from_file(look.frame_path(0))
+		if watch_source != null and not watch_source.is_empty():
+			watch_ref = ImageTexture.create_from_image(InkImage.crop(watch_source,fit.x,fit.y,fit.z))
+		ghost_watch = _picture(watch_ref,Vector2.ZERO)
+		ghost_watch.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ghost_watch.modulate.a = 0.24
+		ghost_watch.visible = false
+		crop_preview.add_child(ghost_watch)
 	crop_guides = Control.new()
 	crop_guides.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	crop_guides.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -373,8 +468,13 @@ func show_crop() -> void:
 	for i in range(3):
 		var col := VBoxContainer.new()
 		row.add_child(col)
-		col.add_child(_picture([CropGuide, ResultGuide, InkGuide][i], Vector2(176,175)))
-		col.add_child(label(["Framing example","Example result","Ink treatment"][i],15))
+		var guide: Texture2D = [CropGuide, ResultGuide, InkGuide][i]
+		var caption: String = ["Framing example","Example result","Ink treatment"][i]
+		if i == 2 and slot != 0 and look.face_photo != null:
+			guide = look.face_photo
+			caption = "Your Watching fit"
+		col.add_child(_picture(guide, Vector2(176,175)))
+		col.add_child(label(caption,15))
 	var tools := _row()
 	crop_sliders.append(_slider(tools, "Zoom −", "+", MIN_ZOOM, MAX_ZOOM, zoom, func(value): _zoom_at(value, Vector2(0.5,0.5), Vector2(0.5,0.5))))
 	crop_sliders.append(_slider(tools, "Left", "Right", 0.0, 1.0, shift_x, func(value): shift_x = value; _crop_update()))
@@ -382,6 +482,8 @@ func show_crop() -> void:
 	var actions := _row()
 	button("Back", show_look, actions)
 	button("Reset crop", _reset_crop, actions)
+	if ghost_watch != null:
+		button("Toggle Watching guide", func(): ghost_watch.visible = not ghost_watch.visible, actions)
 	button("Preview all three expressions", _make_ink, actions)
 	_crop_update()
 
@@ -502,17 +604,22 @@ func _make_ink() -> void:
 		return
 	last_crop = InkImage.crop(photo,zoom,shift_x,shift_y)
 	pending_ink = InkImage.render(last_crop)
-	ink_texture = ImageTexture.create_from_image(pending_ink)
-	look.face_pivot = look.sample_skin(pending_ink,false)
-	look.match_face_to_skin()
+	var tuning: Vector2 = look.settings_for(slot) if recrop_existing else Vector2.ZERO
+	look.assign_slot(slot,pending_ink)
+	look.tune_slot(slot,tuning)
+	look.match_face_to_skin(false)
+	look.apply_colours()
+	ink_texture = look.slot_texture(slot)
+	edits[slot] = {"ink":pending_ink,"source":photo,"fit":Vector3(zoom,shift_x,shift_y)}
 	_show_ink_preview()
 
 func _show_ink_preview() -> void:
 	state = "preview"
-	_heading("Preview your inked golfer", "Check your three expressions. Adjust the selfie and golfer’s skin separately.")
+	_heading("Preview your inked golfer", "Check all three side by side. The Selfie sliders adjust only the "+_selected_name()+" slot.")
 	_build_previews(146)
 	_add_tone()
 	var actions := _row()
 	button("Adjust crop", show_crop, actions)
+	button("All photo slots", show_look, actions)
 	button("Cancel", _close, actions)
 	button("Save golfer", _save, actions)

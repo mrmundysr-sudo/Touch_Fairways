@@ -6,6 +6,7 @@ uniform sampler2D overlay : source_color, filter_linear, repeat_disable;
 uniform sampler2D selfie : source_color, filter_linear, repeat_disable;
 uniform vec4 face_bounds = vec4(0.32, 0.20, 0.38, 0.57);
 uniform float reaction = 0.0;
+uniform float head_lift = 0.0;
 uniform float shade = 0.0;
 uniform float warmth = 0.0;
 uniform float face_light = 0.0;
@@ -62,26 +63,31 @@ float cheek_feather(vec2 uv, vec2 f, float hard_mask) {
 	return mix(hard_mask,hard_mask*smoothstep(0.37,0.995,near_edge),lower);
 }
 void fragment() {
-    vec2 f = (UV - face_bounds.xy) / face_bounds.zw;
+	// A rigid shift across the face and cap, eased out only into the background
+	// and collar. Photo pixels never use the illustrated expression warp.
+	float head_zone = smoothstep(0.24,0.31,UV.x) * (1.0-smoothstep(0.70,0.78,UV.x))
+		* (1.0-smoothstep(0.74,0.94,UV.y));
+	vec2 portrait_uv = clamp(UV+vec2(0.0,head_lift*head_zone),vec2(0.0),vec2(1.0));
+    vec2 f = (portrait_uv - face_bounds.xy) / face_bounds.zw;
     // Anchor the eyes and jaw and lift/lower the corners, not the whole mouth.
     float corners = smoothstep(0.06, 0.18, abs(f.x - 0.5)) * (1.0 - smoothstep(0.19, 0.31, abs(f.x - 0.5)));
     float around_mouth = 1.0 - smoothstep(0.015, 0.20, abs(f.y - 0.72));
     f.y += reaction * corners * around_mouth * 0.035;
     vec2 moved = face_bounds.xy + f * face_bounds.zw;
-    float mask = texture(opening, UV).r;
-    float skin = texture(skin_mask, UV).r;
-    vec3 p = mix(texture(TEXTURE, UV).rgb, texture(TEXTURE, moved).rgb, mask);
+    float mask = texture(opening, portrait_uv).r;
+    float skin = texture(skin_mask, portrait_uv).r;
+    vec3 p = mix(texture(TEXTURE, portrait_uv).rgb, texture(TEXTURE, moved).rgb, mask);
     p = mix(p, temperature(tone(p, shade),warmth), skin);
     if (custom) {
-        vec4 rim = texture(overlay, UV);
+        vec4 rim = texture(overlay, portrait_uv);
         vec2 photo_uv = clamp(f,vec2(0.0),vec2(1.0));
         vec3 face = grade_face(texture(selfie,photo_uv).rgb, photo_uv);
         vec3 tinted_rim = mix(rim.rgb, temperature(tone(rim.rgb,shade),warmth), skin);
         float hard_mask = mask * (1.0-rim.a);
-        float feather = cheek_feather(UV,f,hard_mask);
+        float feather = cheek_feather(portrait_uv,f,hard_mask);
         // Use opaque artwork where the overlay texture has cleared RGB.
         // Blend the tiny seam band toward skin midtones, not the dark cropped photo edge.
-        vec3 opaque_art = texture(TEXTURE,UV).rgb;
+        vec3 opaque_art = texture(TEXTURE,portrait_uv).rgb;
         opaque_art = mix(opaque_art,temperature(tone(opaque_art,shade),warmth),skin);
         vec3 edge_skin = mix(opaque_art,temperature(tone(face_target,face_light),face_warmth),0.55);
         vec3 base = mix(tinted_rim,edge_skin,hard_mask);

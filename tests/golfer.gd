@@ -39,7 +39,8 @@ func run() -> void:
 	for i in 3:
 		var mat: ShaderMaterial = game.golfer_setup.tone_preview[i].material
 		assert(mat.get_shader_parameter("custom"))
-		assert(mat.get_shader_parameter("reaction") == [0.0,1.0,-1.0][i])
+		assert(mat.get_shader_parameter("reaction") == 0.0)
+		assert(is_equal_approx(mat.get_shader_parameter("head_lift"),[0.0,0.010,-0.010][i]))
 	await capture("reactions")
 	game.golfer_setup._save()
 	assert(FileAccess.file_exists("user://fairways-face-female.png") and not game.golfer_setup.visible)

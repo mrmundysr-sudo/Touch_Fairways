@@ -22,6 +22,8 @@ const FACE_GRADE_VERSION := 2
 var base_neck := Vector3(0.68,0.54,0.40)
 var neck_cache := {}
 var face_photo: Texture2D
+var reaction_faces := {}
+var fallback_lift := 0.0
 var custom := false
 var view_mode := 0 # Address/swing, watching, outcome.
 var expression := 0
@@ -53,6 +55,61 @@ func _ready() -> void:
 static func face_path(which: String) -> String:
 	return "user://fairways-face-%s.png" % ("female" if which == "female" else "male")
 
+static func slot_name(slot: int) -> String:
+	return "pleased" if slot == 1 else "disappointed" if slot == -1 else "watching"
+
+func portrait_path(slot: int) -> String:
+	return face_path(gender) if slot == 0 else "user://fairways-face-%s-%s.png" % [gender,slot_name(slot)]
+
+func frame_path(slot: int) -> String:
+	return "user://fairways-frame-%s-%s.jpg" % [gender,slot_name(slot)]
+
+func fit_for(slot: int) -> Vector3:
+	return prefs.get_value(gender,slot_name(slot)+"_fit",Vector3(1.0,0.5,0.5))
+
+func slot_texture(slot: int) -> Texture2D:
+	return face_photo if slot == 0 else reaction_faces.get(slot,{}).get("photo") as Texture2D
+
+func settings_for(slot: int) -> Vector2:
+	if slot == 0:
+		return Vector2(face_light,face_warmth)
+	var data: Dictionary = reaction_faces.get(slot,{})
+	return Vector2(data.get("light",0.0),data.get("warmth",0.0))
+
+func tune_slot(slot: int, values: Vector2) -> void:
+	if slot == 0:
+		face_light = values.x
+		face_warmth = values.y
+	elif reaction_faces.has(slot):
+		reaction_faces[slot]["light"] = values.x
+		reaction_faces[slot]["warmth"] = values.y
+
+func assign_slot(slot: int, image: Image) -> void:
+	var texture := ImageTexture.create_from_image(image)
+	var pivot := sample_skin(image,false)
+	if slot == 0:
+		face_photo = texture
+		face_pivot = pivot
+		custom = true
+	else:
+		reaction_faces[slot] = {"photo":texture,"pivot":pivot,"light":0.0,"warmth":0.0}
+
+func clear_slot(slot: int) -> void:
+	if slot == 0:
+		face_photo = null
+		custom = false
+	else:
+		reaction_faces.erase(slot)
+
+func _photo_for_expression(level: int) -> Texture2D:
+	if not custom or face_photo == null:
+		return null
+	var photo := slot_texture(level)
+	return photo if photo != null else face_photo
+
+func _fallback_expression(level: int) -> float:
+	return float(level) if level != 0 and custom and face_photo != null and slot_texture(level) == null else 0.0
+
 func choose(which: String) -> void:
 	gender = "female" if which == "female" else "male"
 	preset = "deep" if prefs.get_value(gender, "preset", "classic") == "deep" else "classic"
@@ -63,11 +120,23 @@ func choose(which: String) -> void:
 	face_target = prefs.get_value(gender,"face_target",Vector3.ZERO) if int(prefs.get_value(gender,"face_grade_version",0)) >= FACE_GRADE_VERSION else Vector3.ZERO
 	custom = bool(prefs.get_value(gender, "custom", false))
 	face_photo = null
-	if custom and FileAccess.file_exists(face_path(gender)):
+	if FileAccess.file_exists(face_path(gender)):
 		var image := Image.load_from_file(face_path(gender))
 		if image != null and not image.is_empty():
 			face_photo = ImageTexture.create_from_image(image)
 			face_pivot = sample_skin(image, false)
+	reaction_faces.clear()
+	for slot in [1,-1]:
+		var path := portrait_path(slot)
+		if not FileAccess.file_exists(path):
+			continue
+		var image := Image.load_from_file(path)
+		if image == null or image.is_empty():
+			continue
+		assign_slot(slot,image)
+		var key := slot_name(slot)
+		tune_slot(slot,Vector2(clampf(float(prefs.get_value(gender,key+"_light",0.0)),-0.64,0.70),
+			clampf(float(prefs.get_value(gender,key+"_warmth",0.0)),-1.0,1.0)))
 	custom = custom and face_photo != null
 	refresh()
 
@@ -92,7 +161,7 @@ func refresh() -> void:
 func apply_colours() -> void:
 	mat_body.set_shader_parameter("shade", maxf(-0.78,shade - (0.26 if preset == "deep" else 0.0)))
 	mat_body.set_shader_parameter("warmth",skin_warmth)
-	_update_face(mat_face, portraits, face_photo if custom else null, expression)
+	_update_face(mat_face, portraits, _photo_for_expression(expression), expression)
 
 func match_face_to_skin(reset_fine_tuning: bool = true) -> void:
 	face_target = _temperature(_tone(base_neck,shade),skin_warmth)
@@ -174,19 +243,47 @@ func save_options(image: Image = null) -> bool:
 	prefs.set_value(gender,"face_grade_version",FACE_GRADE_VERSION)
 	prefs.set_value(gender, "preset", preset)
 	prefs.set_value(gender, "custom", custom)
+	for slot in [1,-1]:
+		var adjustment := settings_for(slot)
+		prefs.set_value(gender,slot_name(slot)+"_light",adjustment.x)
+		prefs.set_value(gender,slot_name(slot)+"_warmth",adjustment.y)
 	return prefs.save(ProfileFile) == OK
 
-func remove_selfie() -> void:
-	face_target = Vector3.ZERO
-	face_light = 0.0
-	face_warmth = 0.0
-	var path := face_path(gender)
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
-	custom = false
-	face_photo = null
-	save_options()
-	refresh()
+func write_slots(edits: Dictionary) -> bool:
+	# Stage complete files before replacing any usable crop. Godot's user path
+	# is app-private on Android, and the app disallows Android cloud backup.
+	var staged := {}
+	for slot: int in edits:
+		var edit: Dictionary = edits[slot]
+		if edit.is_empty():
+			continue
+		var ink: Image = edit["ink"]
+		var source: Image = edit["source"]
+		var photo_path := portrait_path(slot)
+		var raw_path := frame_path(slot)
+		if ink.save_png(photo_path+".stage") != OK or source.save_jpg(raw_path+".stage",0.92) != OK:
+			DirAccess.remove_absolute(photo_path+".stage")
+			DirAccess.remove_absolute(raw_path+".stage")
+			for path: String in staged:
+				DirAccess.remove_absolute(path+".stage")
+			return false
+		staged[photo_path] = true
+		staged[raw_path] = true
+	for path: String in staged:
+		if DirAccess.rename_absolute(path+".stage",path) != OK:
+			return false
+	for slot: int in edits:
+		var key := slot_name(slot)+"_fit"
+		if edits[slot].is_empty():
+			for path in [portrait_path(slot),frame_path(slot)]:
+				if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) != OK:
+					return false
+			if prefs.has_section_key(gender,key):
+				prefs.erase_section_key(gender,key)
+		else:
+			prefs.set_value(gender,key,edits[slot]["fit"])
+	return save_options()
+
 
 func _update_face(mat: ShaderMaterial, assets: Dictionary, photo: Texture2D, reaction_index: int) -> void:
 	mat.set_shader_parameter("skin_mask", assets["skin"])
@@ -197,24 +294,28 @@ func _update_face(mat: ShaderMaterial, assets: Dictionary, photo: Texture2D, rea
 	mat.set_shader_parameter("custom", photo != null)
 	mat.set_shader_parameter("shade", shade)
 	mat.set_shader_parameter("warmth", skin_warmth)
-	mat.set_shader_parameter("face_light",face_light)
-	mat.set_shader_parameter("face_warmth",face_warmth)
-	mat.set_shader_parameter("face_pivot",face_pivot)
+	var own_slot := reaction_index if reaction_index != 0 and slot_texture(reaction_index) == photo and photo != null else 0
+	var tone := settings_for(own_slot)
+	mat.set_shader_parameter("face_light",tone.x)
+	mat.set_shader_parameter("face_warmth",tone.y)
+	mat.set_shader_parameter("face_pivot",reaction_faces[own_slot]["pivot"] if own_slot != 0 else face_pivot)
 	mat.set_shader_parameter("face_target",face_target if face_target != Vector3.ZERO else _temperature(_tone(base_neck,shade),skin_warmth))
-	mat.set_shader_parameter("reaction", float(reaction_index))
+	mat.set_shader_parameter("reaction", float(reaction_index) if photo == null else 0.0)
+	mat.set_shader_parameter("head_lift", _fallback_expression(reaction_index) * 0.010)
 
-func preview(target: TextureRect, level: int, pending: Texture2D = null) -> void:
+func preview(target: TextureRect, level: int) -> void:
 	target.texture = portraits["premade"]
 	var material_for_preview := target.material as ShaderMaterial
 	if material_for_preview == null:
 		material_for_preview = ShaderMaterial.new()
 		material_for_preview.shader = FaceMaterial
 		target.material = material_for_preview
-	_update_face(material_for_preview, portraits, pending if pending != null else face_photo if custom else null, level)
+	_update_face(material_for_preview, portraits, _photo_for_expression(level), level)
 
 func reset_view() -> void:
 	view_mode = 0
 	expression = 0
+	fallback_lift = 0.0
 	outcome_time = 0.0
 	big_reaction = false
 	portrait.visible = false
@@ -224,7 +325,8 @@ func watch() -> void:
 	view_mode = 1
 	avatar_clock = 0.0
 	expression = 0
-	mat_face.set_shader_parameter("reaction", 0.0)
+	fallback_lift = 0.0
+	apply_colours()
 	body.visible = false
 	portrait.visible = true
 
@@ -240,7 +342,10 @@ func react(outcome: StringName) -> void:
 	view_mode = 2
 	big_reaction = outcome in [&"ace", &"eagle", &"chip_in"]
 	outcome_time = 1.08 if big_reaction else 0.85
-	mat_face.set_shader_parameter("reaction", float(expression))
+	fallback_lift = _fallback_expression(expression)
+	avatar_clock = 0.0
+	apply_colours()
+	mat_face.set_shader_parameter("head_lift",0.0)
 
 func step(dt: float) -> void:
 	if view_mode == 0:
@@ -249,7 +354,9 @@ func step(dt: float) -> void:
 	# Keep the photo framed; expression movement is restricted to the opening.
 	portrait.position = PortraitArea.get_center()
 	portrait.scale = (PortraitArea.size / portrait.texture.get_size()) * 1.024
-	portrait.rotation = 0.005 * sin(avatar_clock * 3.3) + expression * 0.004 * sin(minf(avatar_clock, 1.4) * 4.0)
+	portrait.rotation = 0.005 * sin(avatar_clock * 3.3) if not custom else 0.0
+	if view_mode == 2:
+		mat_face.set_shader_parameter("head_lift",fallback_lift * 0.010 * smoothstep(0.0,0.19,avatar_clock))
 	if view_mode in [2,3]:
 		outcome_time -= dt
 		if outcome_time <= 0.0:
