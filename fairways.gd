@@ -210,12 +210,16 @@ func _process(dt: float) -> void:
 	var prior: int = g.state
 	g.step(minf(dt,0.05))
 	if prior in [Round.FLIGHT, Round.ROLL] and g.state in [Round.AIM, Round.HOLED, Round.ROUND_DONE]:
-		if g.state == Round.AIM and g.hole_index == HeartbeatHole and g.strokes == 1 and heartbeat.active_reason == Heart.GALE \
-			and heartbeat.after_contact and g.surface(g.landing) == "Green" and g.surface(g.ball) == "Green":
-			heartbeat_green_chain = true
-			heartbeat.handoff_to_putt("%d:%d" % [g.hole_index,Heart.RECORD])
+		# Eligibility is a fact about the first shot, not the audio player's
+		# state. Focus changes and online turn handoffs must not erase the lie.
+		heartbeat_green_chain = g.state == Round.AIM and g.hole_index == HeartbeatHole \
+			and g.strokes == 1 and not g.shot_penalty and g.surface(g.ball) == "Green"
+		if heartbeat_green_chain and heartbeat.enabled:
+			if heartbeat.active_reason == Heart.GALE and heartbeat.after_contact:
+				heartbeat.handoff_to_putt("%d:%d" % [g.hole_index,Heart.RECORD])
+			else:
+				heartbeat.reset()
 		else:
-			heartbeat_green_chain = false
 			heartbeat.stop()
 		_present_shot_result(g.shot_outcome)
 	_tick_heartbeat(minf(dt,0.05))
@@ -356,7 +360,7 @@ func _tick_heartbeat(dt: float) -> void:
 		heartbeat.stop()
 		return
 	var linger: bool = (heartbeat.active_reason == Heart.GALE and (g.state == Round.FLIGHT \
-		or (g.state == Round.ROLL and g.surface(g.ball) == "Green"))) \
+		or (g.state == Round.ROLL and g.surface(g.landing) == "Green"))) \
 		or (heartbeat.active_reason == Heart.RECORD and heartbeat_green_chain and g.state in [Round.FLIGHT,Round.ROLL])
 	heartbeat.tick(dt,"%d:%d" % [g.hole_index,Heart.RECORD if heartbeat_green_chain else Heart.GALE],reason,_swing_active(),not g.muted,linger)
 

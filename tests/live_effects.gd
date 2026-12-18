@@ -94,5 +94,29 @@ func verify() -> void:
 	assert(flashes == [&"chance",&"chance",&"celebration"])
 	gate.view.free()
 	game.online = live_online
+	# Regression: a temporary interruption can stop the presentation while
+	# the first drive is already in flight. The on-green lie still wins.
+	r.begin(8)
+	r.club = 0
+	r.set_aim(r.cup()-r.wind()*1.09)
+	r.aim = r.aim.rotated(0.015)
+	frames(game,0.55)
+	r.launch(1.0)
+	frames(game,0.4)
+	assert(r.state == R.FLIGHT)
+	game.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert(game.heartbeat.active_reason == 0)
+	game.notification(NOTIFICATION_APPLICATION_RESUMED)
+	for i in 220:
+		if r.state == R.AIM: break
+		game._process(1.0/60.0)
+	assert(r.surface(r.ball) == "Green" and r.strokes == 1 and game.heartbeat_green_chain,
+		"an interrupted heartbeat must not invalidate a first-shot green")
+	frames(game,0.55)
+	assert(game.heartbeat.active_reason == Heart.RECORD)
+	var begin_phase: float = game.heartbeat.phase
+	r.set_aim(r.ball + r.ball.direction_to(r.cup()).rotated(0.9)*9)
+	game._process(0.01)
+	assert(game.heartbeat.active_reason == Heart.RECORD and not is_equal_approx(begin_phase,game.heartbeat.phase))
 	print("Live effects: paused app is quiet; touch or resume restores live camera and heartbeat; relay lock preserves an accepted drive and eagle putt.")
 	quit()
