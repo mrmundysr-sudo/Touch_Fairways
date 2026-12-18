@@ -98,6 +98,8 @@ var shot_club := 0
 var shot_penalty := false
 var shot_conditions := PackedByteArray()
 var _bunker_effect_shown := false
+var _heard_lip := false
+var _near_fast_lip := false
 const BUNKER_CARRY := [0.10, 0.20, 0.30]
 const ROUGH_CARRY := [0.05, 0.10, 0.20]
 var bunker_burial := 0
@@ -485,6 +487,8 @@ func launch(level: float, miss: float = 0.0) -> void:
 	shot_outcome = &""
 	shot_penalty = false
 	_bunker_effect_shown = false
+	_heard_lip = false
+	_near_fast_lip = false
 	shot_tree_hit = false
 	_tree_u = 2.0
 	_tree_end_u = 1.0
@@ -573,8 +577,17 @@ func step(dt: float) -> void:
 			if closest.distance_to(cup()) < radius and cup_speed < (45.0 if club == 3 else 17.0):
 				ball = cup()
 				_score()
-			elif u >= 1:
-				_finish_lie()
+			else:
+				if club == 3 and not _heard_lip:
+					if cup_speed >= 45.0 and closest.distance_to(cup()) < 1.05:
+						_near_fast_lip = true
+					if _near_fast_lip and ball.distance_to(cup()) > radius and ball.distance_to(cup()) > old.distance_to(cup()):
+						_heard_lip = true
+						event.emit("lip")
+				if u >= 1:
+					if club == 3 and not _heard_lip:
+						event.emit("putt_rest")
+					_finish_lie()
 
 func _penalty() -> bool:
 	var kind := surface(ball)

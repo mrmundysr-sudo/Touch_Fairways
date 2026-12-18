@@ -6,6 +6,7 @@ const GolferButton := Rect2(236, 186, 72, 28)
 const ArcadeScores = preload("res://arcade_scores.gd")
 const WeatherInk = preload("res://weather_ink.gd")
 const ShotFx = preload("res://shot_fx.gd")
+const Heart = preload("res://heartbeat.gd")
 const OnlineUI = preload("res://touchshare/online_ui.gd")
 const HemlockFork = preload("res://hemlock_fork.gd")
 const HemlockPlate = preload("res://art/hemlock-fork.png")
@@ -82,6 +83,9 @@ var footsteps := AudioStreamPlayer.new()
 var storm_audio := AudioStreamPlayer.new()
 var ambient_ink := WeatherInk.new()
 var shot_fx := ShotFx.new()
+var heartbeat := Heart.new()
+var heartbeat_suspended := false
+var heartbeat_unfocused := false
 var sounds := {}
 var capture_at := -1.0
 var capture_path := ""
@@ -109,6 +113,9 @@ func _ready() -> void:
 	if art_prefs.load("user://fairways-art.cfg") == OK:
 		_set_mirror_art(bool(art_prefs.get_value("art","mirror_compact",false)),false)
 	golfer_setup.mirror_changed.connect(_set_mirror_art)
+	golfer_setup.feedback_changed.connect(_set_feedback)
+	add_child(heartbeat)
+	heartbeat.tap_haptic.connect(_haptic)
 	stage.z_index = -1
 	add_child(stage)
 	stage.draw.connect(_scenery)
@@ -120,8 +127,10 @@ func _ready() -> void:
 	sounds = {"strike": _tone(720,0.075,0.22), "miss": _tone(206,0.13,0.40),
 		"putt": _tone(350,0.055,0.16), "land": _tone(153,0.100,0.28),
 		"water": _tone(96,0.24,0.32), "tree": _tone(119,0.125,0.92), "cup": _tone(783,0.45,0.11),
-		"celebrate": _tone(880,0.65,0.07)}
+		"celebrate": _tone(880,0.65,0.07),
+		"lip": _tone(510,0.073,0.35), "putt_rest": _tone(125,0.115,0.18)}
 	g.changed.connect(func():
+		heartbeat.reset()
 		_refresh_green_view()
 		_refresh_shot_view()
 		stage.queue_redraw()
@@ -131,13 +140,21 @@ func _ready() -> void:
 	g.contact.connect(func():
 		if online != null: online.notify_contact())
 	g.event.connect(func(e):
-		_play("celebrate" if e == "cup" and g.shot_outcome in [&"ace", &"chip_in", &"eagle"] else e)
+		var had_heartbeat := heartbeat.active_reason != 0
+		if e in ["land","water","tree","lip","cup","putt_rest"]:
+			heartbeat.stop()
+		if e != "putt_rest" or had_heartbeat:
+			_play("celebrate" if e == "cup" and g.shot_outcome in [&"ace", &"chip_in", &"eagle"] else e)
 		if e == "cup" and g.state == Round.ROUND_DONE and (online == null or not online.has_match()):
 			_save_best())
 	var cfg := ConfigFile.new()
 	if cfg.load("user://fairways.cfg") == OK:
 		g.best = int(cfg.get_value("prefs","best_%d" % Round.HOLES.size(),0))
 		g.muted = bool(cfg.get_value("prefs","muted",false))
+		heartbeat.enabled = bool(cfg.get_value("prefs","heartbeat_effects",true))
+		heartbeat.vibrating = bool(cfg.get_value("prefs","vibration",true))
+	golfer_setup.heartbeat_on = heartbeat.enabled
+	golfer_setup.vibration_on = heartbeat.vibrating
 	arcade.read()
 	# Headless tests start with the historical wind table unless they opt in.
 	if DisplayServer.get_name() != "headless" or "--weather-test" in OS.get_cmdline_user_args():
@@ -166,8 +183,10 @@ func _process(dt: float) -> void:
 	var prior: int = g.state
 	g.step(minf(dt,0.05))
 	if prior in [Round.FLIGHT, Round.ROLL] and g.state in [Round.AIM, Round.HOLED, Round.ROUND_DONE]:
+		heartbeat.stop()
 		var outcome: StringName = g.shot_outcome
 		golfer_look.react(outcome)
+	_tick_heartbeat(minf(dt,0.05))
 	golfer_look.step(dt)
 	_refresh_green_view()
 	_refresh_shot_view()
@@ -206,12 +225,77 @@ func _play(key: String) -> void:
 		footsteps.stream = sounds[key]
 		footsteps.play()
 
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			heartbeat_suspended = true
+			heartbeat.stop()
+		NOTIFICATION_APPLICATION_RESUMED:
+			heartbeat_suspended = false
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			heartbeat_unfocused = true
+			heartbeat.stop()
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			heartbeat_unfocused = false
+		NOTIFICATION_PAUSED, NOTIFICATION_EXIT_TREE:
+			heartbeat.stop()
+
+func _set_feedback(heartbeat_on: bool, vibration_on: bool) -> void:
+	heartbeat.enabled = heartbeat_on
+	heartbeat.vibrating = vibration_on
+	if not heartbeat_on:
+		heartbeat.stop()
+	_prefs()
+
+func _haptic(duration_ms: int, strength: float) -> void:
+	if heartbeat.vibrating and (OS.has_feature("android") or OS.has_feature("ios")):
+		Input.vibrate_handheld(duration_ms,strength)
+
+func _heartbeat_reason() -> int:
+	if g.club == 3:
+		if g.hole_index != Round.HOLES.size()-1 or g.scores.size() != g.hole_index or not arcade_solo \
+			or g.round_picked_up or g.best <= 0 or (online != null and online.has_match()):
+			return 0
+		var to_cup: Vector2 = g.cup() - g.ball
+		if to_cup.length() > minf(22.0,g.putt_reach()+2.5) or to_cup.length() < 0.3 \
+			or g.surface(g.ball) != "Green" or g.aim.dot(to_cup.normalized()) < 0.89:
+			return 0
+		var strokes_if_holed: int = g.strokes + 1
+		for score: int in g.scores:
+			strokes_if_holed += score
+		return Heart.RECORD if strokes_if_holed < g.best else 0
+	if g.hole_index != 8 or g.ball.distance_to(g.cup()) < 85.0:
+		return 0
+	var aimed: Vector2 = g.ball + g.aim * (g.aim_yards if g.aim_yards > 0.0 else g.distance())
+	if aimed.distance_to(g.cup()) > 29.0:
+		return 0
+	for step in range(1,7):
+		if g.surface(g.ball.lerp(aimed,float(step)/7.0)) == "Water":
+			return Heart.GALE
+	return 0
+
+func _tick_heartbeat(dt: float) -> void:
+	if heartbeat_suspended or heartbeat_unfocused or golfer_setup.visible \
+		or (online != null and (online.view.visible or not online.can_shoot())):
+		heartbeat.stop()
+		return
+	var reason := 0
+	if g.state == Round.AIM or _swing_active():
+		reason = _heartbeat_reason() if heartbeat.enabled else 0
+	elif not heartbeat.after_contact:
+		heartbeat.stop()
+		return
+	var linger: bool = (heartbeat.active_reason == Heart.GALE and g.state == Round.FLIGHT and g.surface(g.ball) == "Water") \
+		or (heartbeat.active_reason == Heart.RECORD and g.state == Round.ROLL)
+	heartbeat.tick(dt,"%d:%d" % [g.hole_index,Heart.RECORD if g.club == 3 else Heart.GALE],reason,_swing_active(),not g.muted,linger)
+
 func _shot_contact_feedback() -> void:
+	var had_heartbeat := heartbeat.contact()
 	match g.shot_contact:
 		&"pure":
 			_play("strike")
-			if OS.has_feature("android"):
-				Input.vibrate_handheld(22)
+			if not had_heartbeat:
+				_haptic(22,-1.0)
 		&"putt": _play("putt")
 		_: _play("miss")
 
@@ -228,6 +312,8 @@ func _prefs() -> void:
 	cfg.load("user://fairways.cfg")
 	cfg.set_value("prefs","best_%d" % Round.HOLES.size(),g.best)
 	cfg.set_value("prefs","muted",g.muted)
+	cfg.set_value("prefs","heartbeat_effects",heartbeat.enabled)
+	cfg.set_value("prefs","vibration",heartbeat.vibrating)
 	cfg.save("user://fairways.cfg")
 
 func _input(event: InputEvent) -> void:
@@ -255,6 +341,7 @@ func _input(event: InputEvent) -> void:
 			KEY_LEFT: g.rotate_aim(-0.065)
 			KEY_RIGHT: g.rotate_aim(0.065)
 			KEY_ESCAPE:
+				heartbeat.stop()
 				g.cancel_swing()
 
 func aim_circle() -> Vector2:
@@ -294,6 +381,7 @@ func _swing_control() -> void:
 		golfer_look.reset_view()
 	aim_pointer = -2
 	if _swing_active():
+		heartbeat.stop()
 		g.cancel_swing()
 		return
 	if online != null and online.intercept_swing(): return
@@ -303,6 +391,7 @@ func _swing_control() -> void:
 		arcade_feedback = ""
 	if g.state == Round.AIM:
 		g.arm_swing()
+		_tick_heartbeat(0.0)
 	else:
 		g.swing_button()
 
@@ -322,9 +411,12 @@ func tap(point: Vector2) -> void:
 	var club := IllustratedClub if illustrated else ClubButton
 	if g.state == Round.AIM and golfer_look.view_mode == 0 and GolferButton.has_point(point):
 		aim_pointer = -2
+		heartbeat.stop()
 		golfer_setup.open()
 	elif sound.grow(2).has_point(point):
 		g.muted = not g.muted
+		if g.muted:
+			heartbeat.player.stop()
 		_prefs()
 	elif swing.grow(2).has_point(point):
 		_swing_control()
@@ -694,6 +786,7 @@ func _draw_illustrated() -> void:
 				draw_colored_polygon(PackedVector2Array([ball+Vector2(-5,4),ball+Vector2(-4,2-buried),ball+Vector2(0,3-2*buried),ball+Vector2(5,2-buried),ball+Vector2(6,5)]),sand)
 				draw_line(ball+Vector2(-5,2-buried),ball+Vector2(4,2-buried),sand.darkened(0.19),0.7,true)
 
+	heartbeat.paint(self,IllustratedShot.grow(-1.0))
 	_draw_swing_meter(IllustratedMeter, dark, Color("#53514a"), Mint)
 
 	panel(self, IllustratedClub, dark, edge)

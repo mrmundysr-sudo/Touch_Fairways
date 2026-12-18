@@ -1,5 +1,6 @@
 extends CanvasLayer
 signal mirror_changed(compact: bool)
+signal feedback_changed(heartbeat_on: bool, vibration_on: bool)
 const InkImage = preload("res://avatar/ink.gd")
 const CropMaterial = preload("res://avatar/crop_preview.gdshader")
 const DEFAULT_ZOOM := 1.0
@@ -49,6 +50,8 @@ var initial_shade := 0.0
 var initial_preset := "classic"
 var initial_custom := false
 var mirror_compact := false
+var heartbeat_on := true
+var vibration_on := true
 
 func _ready() -> void:
 	layer = 10
@@ -282,7 +285,14 @@ func show_look() -> void:
 	button("Save golfer", _save, controls)
 	var art_row := _row()
 	button("Mirror Pond art: " + ("Compact" if mirror_compact else "Original"), _toggle_art, art_row)
-	art_row.add_child(label("Use the same course view to compare detail at gameplay size.",13))
+	button("Heartbeat Effects: " + ("On" if heartbeat_on else "Off"), func():
+		heartbeat_on = not heartbeat_on
+		feedback_changed.emit(heartbeat_on,vibration_on)
+		show_look(), art_row)
+	button("Vibration: " + ("On" if vibration_on else "Off"), func():
+		vibration_on = not vibration_on
+		feedback_changed.emit(heartbeat_on,vibration_on)
+		show_look(), art_row)
 
 func _toggle_art() -> void:
 	mirror_compact = not mirror_compact
