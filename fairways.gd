@@ -30,7 +30,6 @@ const BunkerShot = preload("res://art/bunker-shot-view.png")
 const GreenShot = preload("res://art/green-shot-view.png")
 const MirrorPond = preload("res://mirror_pond.gd")
 const MirrorPlate = preload("res://art/mirror-pond.png")
-const MirrorCandidatePath := "res://art/optional/mirror-pond-compact.png"
 const PineBend = preload("res://pine_bend.gd")
 const PinePlate = preload("res://art/pine-bend.png")
 const Screen := Vector2(960, 560)
@@ -73,7 +72,6 @@ const WorldOrigin := Vector2(711,105)
 var g = Round.new()
 var golfer_look := GolferLook.new()
 var golfer_setup := GolferSetup.new()
-var mirror_art: Texture2D = MirrorPlate
 var shot_view_lie := ""
 var online
 var font: Font = ThemeDB.fallback_font
@@ -116,10 +114,6 @@ func _ready() -> void:
 	add_child(golfer_setup)
 	g.contact.connect(golfer_look.watch)
 	g.changed.connect(golfer_look.reset_view)
-	var art_prefs := ConfigFile.new()
-	if art_prefs.load("user://fairways-art.cfg") == OK:
-		_set_mirror_art(bool(art_prefs.get_value("art","mirror_compact",false)),false)
-	golfer_setup.mirror_changed.connect(_set_mirror_art)
 	golfer_setup.feedback_changed.connect(_set_feedback)
 	golfer_setup.camera_changed.connect(_set_camera_fx)
 	golfer_setup.camera_preview_requested.connect(_preview_camera_fx)
@@ -192,15 +186,6 @@ func _ready() -> void:
 			capture_path = arg.trim_prefix("--capture=")
 			capture_at = 0.9
 
-func _set_mirror_art(compact: bool, save: bool = true) -> void:
-	var candidate := load(MirrorCandidatePath) as Texture2D if compact and ResourceLoader.exists(MirrorCandidatePath) else null
-	mirror_art = candidate if candidate != null else MirrorPlate
-	golfer_setup.mirror_compact = candidate != null
-	stage.queue_redraw()
-	if save:
-		var cfg := ConfigFile.new()
-		cfg.set_value("art","mirror_compact",golfer_setup.mirror_compact)
-		cfg.save("user://fairways-art.cfg")
 
 func _process(dt: float) -> void:
 	clock += dt
@@ -648,7 +633,7 @@ func _scenery() -> void:
 		elif g.hole_index == 2:
 			_draw_course_plate(CopperPlate, Rect2(Vector2.ZERO, CopperPlate.get_size()))
 		elif g.hole_index == 1:
-			_draw_course_plate(mirror_art, Rect2(Vector2.ZERO, mirror_art.get_size()))
+			_draw_course_plate(MirrorPlate, Rect2(Vector2.ZERO, MirrorPlate.get_size()))
 		else:
 			_draw_course_plate(PinePlate, CourseArtwork)
 		panel(stage, Rect2(5, 5, 315, 550), IllustratedInk, IllustratedEdge, 10)
