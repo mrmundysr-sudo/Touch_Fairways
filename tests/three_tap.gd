@@ -11,11 +11,11 @@ class TestRound extends "res://round.gd":
 func _initialize() -> void:
 	verify.call_deferred()
 
-func press(game) -> void:
+func press(game, arm := false) -> void:
 	var touch := InputEventScreenTouch.new()
 	touch.pressed = true
 	touch.index = 0
-	touch.position = Vector2(234,455)
+	touch.position = Vector2(234,455) if arm else game.map_bounds().get_center()
 	game._input(touch)
 
 func shot(dir: Vector2, miss_offset: float, breeze: Vector2) -> TestRound:
@@ -38,7 +38,7 @@ func verify() -> void:
 	var start: Vector2 = r.ball
 	var impact := [0]
 	r.contact.connect(func(): impact[0] += 1)
-	press(game)
+	press(game,true)
 	assert(r.state == R.ARMED and r.strokes == 0)
 	press(game)
 	assert(r.state == R.METER and is_zero_approx(r.meter()) and r.ball == start and r.strokes == 0)
@@ -56,7 +56,7 @@ func verify() -> void:
 	assert(r.ball != start)
 	r.begin()
 	r.club = 3
-	press(game)
+	press(game,true)
 	assert(r.state == R.ARMED and r.strokes == 0)
 	press(game)
 	assert(r.state == R.METER and r.strokes == 0)
@@ -65,7 +65,7 @@ func verify() -> void:
 	assert(r.state == R.ROLL and r.strokes == 1 and impact[0] == 2 and r.curve == Vector2.ZERO)
 	assert(r.landing == r.shot_start)
 	r.begin()
-	press(game)
+	press(game,true)
 	press(game)
 	r.step(0.6)
 	press(game)
