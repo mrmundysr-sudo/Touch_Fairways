@@ -1,5 +1,8 @@
 extends Node2D
 const Round = preload("res://round.gd")
+const GolferLook = preload("res://avatar/look.gd")
+const GolferSetup = preload("res://avatar/setup.gd")
+const GolferButton := Rect2(236, 186, 72, 28)
 const HemlockFork = preload("res://hemlock_fork.gd")
 const HemlockPlate = preload("res://art/hemlock-fork.png")
 const QuarryShelf = preload("res://quarry_shelf.gd")
@@ -12,6 +15,7 @@ const PortraitCourseMap := Rect2(402, 0, 481, 560)
 const IllustratedHoles := [0, 1, 2, 3, 4, 5]
 const MirrorPond = preload("res://mirror_pond.gd")
 const MirrorPlate = preload("res://art/mirror-pond.png")
+const MirrorCandidatePath := "res://art/optional/mirror-pond-compact.png"
 const PineBend = preload("res://pine_bend.gd")
 const PinePlate = preload("res://art/pine-bend.png")
 const GolferStrip = preload("res://art/golfer.png")
@@ -52,6 +56,9 @@ const Meter := Rect2(37,413,433,18)
 const Scale := Vector2(1.60,0.82)
 const WorldOrigin := Vector2(711,105)
 var g = Round.new()
+var golfer_look := GolferLook.new()
+var golfer_setup := GolferSetup.new()
+var mirror_art: Texture2D = MirrorPlate
 var font: Font = ThemeDB.fallback_font
 var stage := Node2D.new()
 var painted_hole := -1
@@ -68,6 +75,15 @@ var aim_grab_offset := Vector2.ZERO
 var aim_dragging := false
 
 func _ready() -> void:
+	golfer_setup.look = golfer_look
+	add_child(golfer_look)
+	add_child(golfer_setup)
+	g.contact.connect(golfer_look.watch)
+	g.changed.connect(golfer_look.reset_view)
+	var art_prefs := ConfigFile.new()
+	if art_prefs.load("user://fairways-art.cfg") == OK:
+		_set_mirror_art(bool(art_prefs.get_value("art","mirror_compact",false)),false)
+	golfer_setup.mirror_changed.connect(_set_mirror_art)
 	stage.z_index = -1
 	add_child(stage)
 	stage.draw.connect(_scenery)
@@ -91,9 +107,24 @@ func _ready() -> void:
 			capture_path = arg.trim_prefix("--capture=")
 			capture_at = 0.9
 
+func _set_mirror_art(compact: bool, save: bool = true) -> void:
+	var candidate := load(MirrorCandidatePath) as Texture2D if compact and ResourceLoader.exists(MirrorCandidatePath) else null
+	mirror_art = candidate if candidate != null else MirrorPlate
+	golfer_setup.mirror_compact = candidate != null
+	stage.queue_redraw()
+	if save:
+		var cfg := ConfigFile.new()
+		cfg.set_value("art","mirror_compact",golfer_setup.mirror_compact)
+		cfg.save("user://fairways-art.cfg")
+
 func _process(dt: float) -> void:
 	clock += dt
+	var prior: int = g.state
 	g.step(minf(dt,0.05))
+	if prior in [Round.FLIGHT, Round.ROLL] and g.state in [Round.AIM, Round.HOLED, Round.ROUND_DONE]:
+		var outcome: StringName = g.get("shot_outcome") if "shot_outcome" in g else &"green" if g.surface(g.ball) == "Green" else &"fairway"
+		golfer_look.react(outcome)
+	golfer_look.step(dt)
 	queue_redraw()
 	if capture_at > 0.0 and clock > capture_at:
 		capture_at = -1.0
@@ -142,6 +173,8 @@ func _prefs() -> void:
 	cfg.save("user://fairways.cfg")
 
 func _input(event: InputEvent) -> void:
+	if golfer_setup.visible:
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed and event.index == 0:
 			_pointer_down(event.position, 0)
@@ -191,6 +224,8 @@ func _drag_aim(at: Vector2) -> void:
 	g.set_aim(screen_to_world(target))
 
 func _swing_control() -> void:
+	if g.state == Round.AIM:
+		golfer_look.reset_view()
 	aim_pointer = -2
 	if g.state == Round.AIM:
 		g.arm_swing()
@@ -207,7 +242,10 @@ func tap(point: Vector2) -> void:
 	var sound := IllustratedSound if illustrated else SoundButton.grow(5)
 	var swing := IllustratedSwing if illustrated else SwingButton
 	var club := IllustratedClub if illustrated else ClubButton
-	if sound.grow(2).has_point(point):
+	if g.state == Round.AIM and golfer_look.view_mode == 0 and GolferButton.has_point(point):
+		aim_pointer = -2
+		golfer_setup.open()
+	elif sound.grow(2).has_point(point):
 		g.muted = not g.muted
 		_prefs()
 	elif swing.grow(2).has_point(point):
@@ -285,7 +323,7 @@ func _scenery() -> void:
 		elif g.hole_index == 2:
 			stage.draw_texture_rect(CopperPlate, PortraitCourseMap, false)
 		elif g.hole_index == 1:
-			stage.draw_texture_rect(MirrorPlate, PortraitCourseMap, false)
+			stage.draw_texture_rect(mirror_art, PortraitCourseMap, false)
 		else:
 			stage.draw_texture_rect_region(PinePlate, IllustratedMap, CourseArtwork)
 		panel(stage, Rect2(5, 5, 315, 550), IllustratedInk, IllustratedEdge, 10)
@@ -437,26 +475,21 @@ func _draw_illustrated() -> void:
 		frame = 3
 	elif time >= 0.39:
 		frame = 2 if g.club != 3 else 0
-	elif g.club != 3 and ((g.state == Round.METER and g.meter() >= 0.09) or g.state == Round.STRIKE_READY):
+	elif g.club != 3 and g.state == Round.STRIKE_READY:
+		frame = 2 if g.contact_offset() <= 0.065 else 1
+	elif g.club != 3 and g.state == Round.METER and g.meter() >= 0.09:
 		frame = 1
-	var source: Rect2 = SwingFrames[frame]
-	var size := source.size * 0.245
-	var feet := Vector2(118, 370)
 	var tilt := 0.0
 	if frame == 1:
-		if g.state == Round.METER:
-			tilt = lerpf(0.07, -0.08, g.meter())
-		else:
-			var returning := 1.0 - clampf(g.contact_offset() / maxf(g.locked_cursor, 0.001), 0.0, 1.0)
-			tilt = lerpf(lerpf(0.07, -0.08, g.locked_cursor), 0.12, returning)
-	draw_set_transform(feet, tilt)
-	draw_texture_rect_region(GolferStrip, Rect2(-Vector2(FeetOffsets[frame] * 0.245, size.y), size), source)
-	draw_set_transform(Vector2.ZERO)
-	if time < 0.72:
-		var flight := maxf(0.0, time - 0.39)
-		var ball := Vector2(209, 363) + Vector2(flight * 190, 0 if g.club == 3 else -sin(flight * 3.3) * 36)
-		draw_circle(ball, 4, Ink)
-		draw_circle(ball, 3.2, ivory)
+		tilt = lerpf(0.035, -0.04, g.meter()) if g.state == Round.METER else -0.025
+	golfer_look.pose(frame, tilt)
+	if golfer_look.view_mode == 0:
+		if g.state == Round.AIM:
+			panel(self, GolferButton.grow(-1), IllustratedInk, IllustratedEdge, 6)
+			text(Vector2(246,204), "GOLFER", 12, ivory)
+		var ball := Vector2(208,361)
+		draw_circle(ball,4,Ink)
+		draw_circle(ball,3.2,ivory)
 
 	_draw_swing_meter(IllustratedMeter, dark, Color("#53514a"), Mint)
 
