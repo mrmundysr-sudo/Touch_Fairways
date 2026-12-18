@@ -519,16 +519,17 @@ func _draw_course() -> void:
 func _draw_green_read(bounds: Rect2) -> void:
 	var shade := Color(0.10, 0.19, 0.12, 0.49)
 	var thin := Color(0.94, 0.91, 0.72, 0.55)
-	for row in range(1, 10):
-		for column in range(1, 9):
-			var pos := bounds.position + Vector2(column * bounds.size.x / 9.0, row * bounds.size.y / 10.0)
+	for row in range(1, 15):
+		for column in range(1, 13):
+			var pos := bounds.position + Vector2(column * bounds.size.x / 13.0, row * bounds.size.y / 15.0)
 			var at := screen_to_world(pos)
 			if g.surface(at) != "Green" or at.distance_to(g.ball) < 3.0 or at.distance_to(g.cup()) < 3.0:
 				continue
 			var slope: Vector2 = g.green_downhill(at)
-			var tip := pos + (world(at + 2.5 * slope) - pos).limit_length(17.0)
-			if tip.distance_to(pos) < 4.0:
+			var projected := world(at + slope) - pos
+			if projected.length() < 0.32:
 				continue
+			var tip := pos + projected.normalized() * clampf(6.0 + projected.length() * 2.3, 7.5, 17.0)
 			var along := pos.direction_to(tip)
 			var wing := Vector2(-along.y, along.x) * 3.0
 			var base := tip - along * 5.0
@@ -740,6 +741,9 @@ func _draw_controls() -> void:
 		right(Vector2(470,547),"BEST  %d STROKES" % g.best,12,Light)
 
 func _draw_score() -> void:
+	if g.state == Round.ROUND_DONE and arcade_solo and not arcade_mode.is_empty():
+		_draw_arcade()
+		return
 	panel(self,Rect2(518,146,386,283),Color("#1b1e20"),Color("#9bbe87"),18)
 	text(Vector2(542,181),g.message.to_upper(),24,Yellow)
 	text(Vector2(542,208),"SCORECARD",14,Mint)
