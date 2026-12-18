@@ -45,3 +45,8 @@ and two-tap putting are unchanged.
 Press **Swing** to arm. Then tap anywhere to start the meter, lock power,
 and strike. Putting uses two taps after arming. Before Swing, the course
 still sets the shot aim and other controls work as usual.
+
+Drag the gold aim circle to set direction and target distance. A tap elsewhere
+does not aim. The gold mark is suggested distance power, independent of the
+white strike tick. The sweep can still go past it to full power. The wind and
+lie affect the recommendation; contact timing and sideways drift still matter.

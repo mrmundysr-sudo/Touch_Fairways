@@ -21,6 +21,8 @@ const IllustratedEdge := Color("#9b8c70")
 const IllustratedClub := Rect2(17, 431, 140, 50)
 const IllustratedSwing := Rect2(165, 431, 144, 50)
 const IllustratedMeter := Rect2(20, 402, 283, 17)
+const AimGuide := Color("#f3b65c")
+const AimGrabRadius := 22.0
 const IllustratedSound := Rect2(225, 20, 81, 24)
 const SwingFrames := [
 	Rect2(95, 105, 410, 590), Rect2(610, 8, 290, 686),
@@ -54,6 +56,10 @@ var sounds := {}
 var capture_at := -1.0
 var capture_path := ""
 var save_paused := false
+var aim_pointer := -2
+var aim_grab_start := Vector2.ZERO
+var aim_grab_offset := Vector2.ZERO
+var aim_dragging := false
 
 func _ready() -> void:
 	stage.z_index = -1
@@ -129,10 +135,20 @@ func _prefs() -> void:
 	cfg.save("user://fairways.cfg")
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and event.pressed and event.index == 0:
-		tap(event.position)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		tap(event.position)
+	if event is InputEventScreenTouch:
+		if event.pressed and event.index == 0:
+			_pointer_down(event.position, 0)
+		elif not event.pressed and aim_pointer == event.index:
+			aim_pointer = -2
+	elif event is InputEventScreenDrag and aim_pointer == event.index:
+		_drag_aim(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_pointer_down(event.position, -1)
+		elif aim_pointer == -1:
+			aim_pointer = -2
+	elif event is InputEventMouseMotion and aim_pointer == -1:
+		_drag_aim(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE, KEY_ENTER: _swing_control()
@@ -142,7 +158,33 @@ func _input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				g.cancel_swing()
 
+func aim_circle() -> Vector2:
+	var bounds := (map_bounds() if g.hole_index in IllustratedHoles else Track).grow(-12)
+	var position := world(g.ball + g.aim * g.aim_distance())
+	return position.clamp(bounds.position, bounds.end)
+
+func _pointer_down(at: Vector2, pointer: int) -> void:
+	if g.state == Round.AIM and at.distance_to(aim_circle()) <= AimGrabRadius:
+		aim_pointer = pointer
+		aim_grab_start = at
+		aim_grab_offset = aim_circle() - at
+		aim_dragging = false
+		return
+	tap(at)
+
+func _drag_aim(at: Vector2) -> void:
+	if g.state != Round.AIM:
+		aim_pointer = -2
+		return
+	if not aim_dragging and at.distance_to(aim_grab_start) < 3.5:
+		return
+	aim_dragging = true
+	var bounds := (map_bounds() if g.hole_index in IllustratedHoles else Track).grow(-12)
+	var target := (at + aim_grab_offset).clamp(bounds.position, bounds.end)
+	g.set_aim(screen_to_world(target))
+
 func _swing_control() -> void:
+	aim_pointer = -2
 	if g.state == Round.AIM:
 		g.arm_swing()
 	else:
@@ -158,7 +200,6 @@ func tap(point: Vector2) -> void:
 	var sound := IllustratedSound if illustrated else SoundButton.grow(5)
 	var swing := IllustratedSwing if illustrated else SwingButton
 	var club := IllustratedClub if illustrated else ClubButton
-	var map := map_bounds() if illustrated else Track
 	if sound.grow(2).has_point(point):
 		g.muted = not g.muted
 		_prefs()
@@ -166,8 +207,6 @@ func tap(point: Vector2) -> void:
 		_swing_control()
 	elif club.has_point(point):
 		g.cycle_club()
-	elif map.has_point(point):
-		g.set_aim(screen_to_world(point))
 
 func world(p: Vector2) -> Vector2:
 	if g.hole_index == 0:
@@ -276,7 +315,7 @@ func _draw() -> void:
 	draw_line(Vector2(330,173),end,Mint,2,true)
 	draw_circle(end,2,Mint)
 	text(Vector2(519,99),"COURSE MAP",15)
-	right(Vector2(906,99),"TAP TO AIM",12,Mint)
+	right(Vector2(906,99),"DRAG AIM CIRCLE",12,Mint)
 	_draw_course()
 	_draw_golfer()
 	_draw_controls()
@@ -318,15 +357,16 @@ func _draw_course() -> void:
 	var flap := 11+sin(clock*4)*2.2
 	draw_colored_polygon(PackedVector2Array([pin-Vector2(0,19),pin+Vector2(flap,-15),pin-Vector2(0,10)]),Color("#e87564"))
 	var ground := world(g.ball)
-	if g.state == Round.AIM or g.state == Round.METER:
-		var finish: Vector2 = g.ball+g.aim*minf(g.club_range(),g.distance()/(1.0+float(Round.CLUBS[g.club]["roll"])))
-		var ghost := world(finish)
+	if g.state in [Round.AIM, Round.ARMED, Round.METER, Round.STRIKE_READY]:
+		var ghost := aim_circle()
 		for i in range(1,26):
 			var p := ground.lerp(ghost,float(i)/26)
 			if bounds.grow(-6).has_point(p):
 				draw_circle(p,1.4,Color(0.15, 0.23, 0.14, 0.77))
 		if bounds.grow(-9).has_point(ghost):
-			draw_arc(ghost,6.0,0,TAU,24,Ink,1.4,true)
+			draw_circle(ghost, 8.5, Color(0.08,0.10,0.07,0.35))
+			draw_arc(ghost,8.0,0,TAU,32,Ink,3.4,true)
+			draw_arc(ghost,8.0,0,TAU,32,AimGuide,1.9,true)
 	elif g.state == Round.FLIGHT or g.state == Round.ROLL:
 		for i in range(1,17):
 			var p := world(g.shot_start.lerp(g.ball,float(i)/17))
@@ -416,6 +456,8 @@ func _draw_illustrated() -> void:
 		status.clear()
 		status.add_string(g.message, font, 11)
 	status.draw(get_canvas_item(), Vector2(24, 494), ivory)
+	if g.aim_yards > 0.0 and g.state in [Round.AIM, Round.ARMED, Round.METER]:
+		text(Vector2(24, 538), "AIM %d yd  ·  POWER %d%%" % [roundi(g.aim_yards), roundi(g.advice()*100)], 11, AimGuide)
 	if g.best > 0:
 		right(Vector2(304, 538), "BEST %d STROKES" % g.best, 12, ivory)
 
@@ -498,10 +540,11 @@ func _draw_swing_meter(rect: Rect2, background: Color, track: Color, cursor: Col
 		var amount: float = g.meter() if g.state == Round.METER else g.power if g.state == Round.ROLL else 0.0
 		draw_rect(Rect2(rect.position, Vector2(rect.size.x * amount, rect.size.y)), cursor.darkened(0.16))
 		var target := rect.position.x + rect.size.x * float(g.advice())
-		draw_line(Vector2(target, rect.position.y-2), Vector2(target, rect.end.y+2), Color.WHITE, 2.5)
+		_draw_power_hint(rect, target)
 		return
 	var travel := rect.size.x * 0.76
 	var tick := rect.position.x + travel + 1.0
+	_draw_power_hint(rect, tick - travel * float(g.advice()))
 	var offset := 0.0
 	if g.state == Round.METER:
 		offset = g.meter()
@@ -516,6 +559,11 @@ func _draw_swing_meter(rect: Rect2, background: Color, track: Color, cursor: Col
 	draw_line(Vector2(tick, rect.position.y-2), Vector2(tick, rect.end.y+2), Color.WHITE, 2.5)
 	draw_colored_polygon(PackedVector2Array([Vector2(x-5,y+8), Vector2(x+5,y+8), Vector2(x,y+1)]), cursor)
 	draw_colored_polygon(PackedVector2Array([Vector2(x-5,y-8), Vector2(x+5,y-8), Vector2(x,y-1)]), cursor)
+
+func _draw_power_hint(rect: Rect2, x: float) -> void:
+	draw_line(Vector2(x, rect.position.y+1), Vector2(x, rect.end.y-1), AimGuide, 2.0, true)
+	var point := Vector2(x, rect.position.y + 2)
+	draw_colored_polygon(PackedVector2Array([point, point + Vector2(-5,-5), point + Vector2(5,-5)]), AimGuide)
 
 func _draw_controls() -> void:
 	_draw_swing_meter(Meter, Color("#252829"), Color("#454a49"), Yellow)

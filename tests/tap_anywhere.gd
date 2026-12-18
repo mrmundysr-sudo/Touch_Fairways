@@ -16,11 +16,12 @@ func verify() -> void:
 	for hole in 3:
 		r.begin(hole)
 		var start: Vector2 = r.ball
+		var original_aim: Vector2 = r.aim
 		var point: Vector2 = game.map_bounds().get_center() + Vector2(45, -65)
 		press(game, Vector2(330, 520))
 		assert(r.state == R.AIM)
 		press(game, point)
-		assert(r.state == R.AIM and r.aim.dot((game.screen_to_world(point) - start).normalized()) > 0.999)
+		assert(r.state == R.AIM and r.aim == original_aim and r.aim_yards == 0.0)
 		var aim: Vector2 = r.aim
 		var club: int = r.club
 		var muted: bool = r.muted

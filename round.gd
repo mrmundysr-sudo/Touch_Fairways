@@ -39,6 +39,7 @@ var hole_index := 0
 var state := AIM
 var ball := Vector2.ZERO
 var aim := Vector2.UP
+var aim_yards := 0.0
 var club := 0
 var strokes := 0
 var scores: Array[int] = []
@@ -79,7 +80,7 @@ func begin(index: int = 0) -> void:
 	state = AIM
 	shot_start = ball
 	height = 0.0
-	message = "Tap the course to aim. Tap SWING to start."
+	message = "Drag the aim circle. Tap SWING to arm."
 	_set_defaults()
 	changed.emit()
 
@@ -94,6 +95,7 @@ func next_hole() -> void:
 		begin(hole_index + 1)
 
 func _set_defaults() -> void:
+	aim_yards = 0.0
 	aim = (cup() - ball).normalized()
 	var d := distance()
 	if d <= 24.0 and surface(ball) == "Green":
@@ -108,6 +110,7 @@ func _set_defaults() -> void:
 func set_aim(point: Vector2) -> void:
 	if state == AIM and ball.distance_to(point) > 1.0:
 		aim = (point - ball).normalized()
+		aim_yards = ball.distance_to(point)
 
 func rotate_aim(amount: float) -> void:
 	if state == AIM:
@@ -162,8 +165,36 @@ func club_range() -> float:
 		modifier *= 0.70
 	return float(CLUBS[club]["range"]) * modifier
 
+func aim_distance() -> float:
+	if aim_yards > 0.0:
+		return aim_yards
+	return minf(distance(), club_range())
+
 func advice() -> float:
-	return clampf(distance() / maxf(1.0,club_range() * (1.0 + float(CLUBS[club]["roll"]))), 0.08, 1.0)
+	var yards := aim_distance()
+	var reach := maxf(1.0, club_range())
+	if club == 3:
+		return clampf(yards / reach, 0.055, 1.0)
+	# Recommend clean-contact distance along the aim line. Crosswind still
+	# moves the actual ball sideways; it does not move the player's target.
+	var projected_wind := wind().dot(aim)
+	var base_roll: float = CLUBS[club]["roll"]
+	var power_hint := clampf(yards / reach, 0.055, 1.0)
+	for i in range(3):
+		var drift := wind() * (0.44 + 0.65 * power_hint)
+		var carry := ball + aim * reach * power_hint + drift
+		var roll_bonus := base_roll * roll_factor(surface(carry))
+		power_hint = clampf((yards - 0.44 * projected_wind) /
+			maxf(1.0, reach * (1.0 + roll_bonus) + 0.65 * projected_wind), 0.055, 1.0)
+	return power_hint
+
+static func roll_factor(terrain: String) -> float:
+	match terrain:
+		"Bunker": return 0.12
+		"Rough": return 0.45
+		"Green": return 0.66
+		"Water", "Out of bounds": return 0.0
+	return 1.0
 
 func meter() -> float:
 	return clampf(meter_time / POWER_SWEEP, 0.0, 1.0)
@@ -243,13 +274,7 @@ func step(dt: float) -> void:
 				height = 0.0
 				if _penalty():
 					return
-				var kind := surface(ball)
-				if kind == "Bunker":
-					finish = landing.lerp(finish,0.12)
-				elif kind == "Rough":
-					finish = landing.lerp(finish,0.45)
-				elif kind == "Green":
-					finish = landing.lerp(finish,0.66)
+				finish = landing.lerp(finish, roll_factor(surface(ball)))
 				roll_start = ball
 				state = ROLL
 				shot_time = 0.0
@@ -270,7 +295,7 @@ func step(dt: float) -> void:
 				ball = cup()
 				_score()
 			elif u >= 1:
-				_recover("%s lie. Tap the map to aim." % surface(ball))
+				_recover("%s lie. Drag the aim circle." % surface(ball))
 
 func _penalty() -> bool:
 	var kind := surface(ball)
