@@ -58,3 +58,25 @@ func surface(point: Vector2) -> String:
 	if not Rect2(742, 50, 640, 855).has_point(at):
 		return "Out of bounds"
 	return "Rough"
+
+
+## Traced stand footprints from the approved course illustration.
+const TreeTrace = preload("res://course_terrain_trace.gd")
+const TREE_STANDS := [[Vector2(667,194),Vector2(58,52),69.0],
+	[Vector2(697,451),Vector2(59,44),64.0],
+	[Vector2(659,684),Vector2(74,50),64.0],
+	[Vector2(874,353),Vector2(63,56),55.0],
+	[Vector2(912,248),Vector2(50,40),48.0],
+	[Vector2(1413,331),Vector2(59,44),62.0],
+	[Vector2(1586,371),Vector2(66,47),66.0],
+	[Vector2(1480,706),Vector2(69,54),70.0],
+	[Vector2(1409,851),Vector2(58,54),65.0],
+	[Vector2(1648,767),Vector2(74,56),72.0],
+	[Vector2(1298,150),Vector2(51,43),48.0]]
+
+func tree_canopy(point: Vector2) -> Vector2:
+	return TreeTrace.canopy_at(world_to_art(point), TREE_STANDS)
+
+func low_lane(point: Vector2) -> bool:
+	var at := world_to_art(point)
+	return Rect2(720, 435, 30, 34).has_point(at)

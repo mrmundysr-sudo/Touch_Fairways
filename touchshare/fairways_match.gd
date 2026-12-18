@@ -82,17 +82,22 @@ func _make_room() -> void:
 	room.autopoll = false
 	room.poll_wait_s = poll_wait
 	add_child(room)
-	room.failed.connect(func(reason):
-		starting = false
-		_report("Invite expired or invalid" if reason == "no_such_room" else "Touch Share: " + reason.replace("_", " ")))
+	room.failed.connect(_room_failed)
 	room.state_changed.connect(func(state):
 		if state == "reconnecting": _report("Reconnecting…")
 		elif state == "connected" and active: _report(_turn_text()))
 
+func _room_failed(reason: String) -> void:
+	starting = false
+	match reason:
+		"incompatible": _report("Different course versions. Update both games.")
+		"no_such_room": _report("Invite expired or invalid")
+		_: _report("Touch Share: " + reason.replace("_", " "))
+
 func _start_session() -> void:
 	# Link key never leaves the endpoints. Room ID binds derived key to this match.
 	var secret := Crypto.new().hmac_digest(HashingContext.HASH_SHA256,
-		TSCodec.from_b64(invite_secret), ("Touch Fairways v1 room " + room.code).to_utf8_buffer())
+		TSCodec.from_b64(invite_secret), ("Touch Fairways v%d room %s" % [Shot.COURSE_VERSION, room.code]).to_utf8_buffer())
 	weather_seed = secret.decode_u32(0)
 	session = TSSession.new()
 	add_child(session)

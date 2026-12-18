@@ -43,7 +43,7 @@ func verify() -> void:
 		var a = host if host.turn == 0 else guest
 		var b = guest if a == host else host
 		if a.local_done and b.local_done:
-			if a.game.hole_index == 5: break
+			if a.game.hole_index == R.HOLES.size() - 1: break
 			a.update(2.0)
 			b.update(2.0)
 			continue
@@ -80,10 +80,10 @@ func verify() -> void:
 		b._accept_shot(transmitted)
 		assert(b.serial == previous + 1 and b.remote_strokes == a.game.strokes)
 		if a.local_done and a.remote_done: assert(b.local_done and b.remote_done)
-	assert(host.game.scores.size() == 6 and guest.game.scores.size() == 6)
+	assert(host.game.scores.size() == R.HOLES.size() and guest.game.scores.size() == R.HOLES.size())
 	assert(host.remote_scores == guest.game.scores and guest.remote_scores == host.game.scores)
 	assert(await wait_until(func(): return host.session.pending() == 0 and guest.session.pending() == 0))
-	print("Touch Share Fairways six-hole match: ", host.game.scores, " vs ", guest.game.scores, "; ", host.serial, " settled shots; ", Codec.SIZE, " bytes/settlement; WSS reconnect ", reconnect_done)
+	print("Touch Share Fairways ", R.HOLES.size(), "-hole match: ", host.game.scores, " vs ", guest.game.scores, "; ", host.serial, " settled shots; ", Codec.SIZE, " bytes/settlement; WSS reconnect ", reconnect_done)
 	print("Touch Share measurements (sealed frames before HTTP/WS/TLS): host=", host.traffic(), " guest=", guest.traffic())
 	host.leave()
 	guest.leave()

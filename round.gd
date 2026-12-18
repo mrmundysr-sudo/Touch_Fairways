@@ -1,5 +1,8 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const GaleBluff = preload("res://gale_bluff.gd")
+const CedarRun = preload("res://cedar_run.gd")
+const PinewaterIsle = preload("res://pinewater_isle.gd")
 const HemlockFork = preload("res://hemlock_fork.gd")
 const QuarryShelf = preload("res://quarry_shelf.gd")
 const AlderCrossing = preload("res://alder_crossing.gd")
@@ -30,7 +33,13 @@ const HOLES: Array[Dictionary] = [
 	{"name":"Quarry Shelf","par":3,"tee":Vector2.ZERO,
 	"cup":(QuarryShelf.CUP - QuarryShelf.TEE) / QuarryShelf.PIXELS_PER_YARD,"wind":Vector2(2,-3)},
 	{"name":"Hemlock Fork","par":4,"tee":Vector2.ZERO,
-	"cup":(HemlockFork.CUP - HemlockFork.TEE) / HemlockFork.PIXELS_PER_YARD,"wind":Vector2(5,1)}
+	"cup":(HemlockFork.CUP - HemlockFork.TEE) / HemlockFork.PIXELS_PER_YARD,"wind":Vector2(5,1)},
+	{"name":"Pinewater Isle","par":3,"tee":Vector2.ZERO,
+	"cup":(PinewaterIsle.CUP - PinewaterIsle.TEE) / PinewaterIsle.PIXELS_PER_YARD,"wind":Vector2(6,1)},
+	{"name":"Cedar Run","par":4,"tee":Vector2.ZERO,
+	"cup":(CedarRun.CUP - CedarRun.TEE) / CedarRun.PIXELS_PER_YARD,"wind":Vector2(-3,-2)},
+	{"name":"Gale Bluff","par":4,"tee":Vector2.ZERO,
+	"cup":(GaleBluff.CUP - GaleBluff.TEE) / GaleBluff.PIXELS_PER_YARD,"wind":Vector2(15,-14)}
 ]
 const CLUBS: Array[Dictionary] = [
 	{"name":"Driver","range":250.0,"lift":39.0,"roll":0.115},
@@ -45,6 +54,9 @@ const RETURN_SWEEP := 0.72
 const CONTACT_WINDOW := 0.042
 const MISS_RANGE := 0.25
 const CONTACT_TIME := 0.39
+var pinewater_isle := PinewaterIsle.new()
+var cedar_run := CedarRun.new()
+var gale_bluff := GaleBluff.new()
 var pine_bend := PineBend.new()
 var mirror_pond := MirrorPond.new()
 var copper_ridge := CopperRidge.new()
@@ -86,6 +98,19 @@ var shot_club := 0
 var shot_penalty := false
 var shot_conditions := PackedByteArray()
 var _bunker_effect_shown := false
+const BUNKER_CARRY := [0.10, 0.20, 0.30]
+const ROUGH_CARRY := [0.05, 0.10, 0.20]
+var bunker_burial := 0
+var shot_tree_hit := false
+var _arrival_drop := 0.0
+var _apex_feet := 0.0
+var _start_feet := 0.0
+var _planned_feet := 0.0
+var _planned_landing := Vector2.ZERO
+var _tree_u := 2.0
+var _tree_point := Vector2.ZERO
+var _tree_height := 0.0
+var _tree_end_u := 1.0
 
 func hole() -> Dictionary:
 	return HOLES[hole_index]
@@ -109,12 +134,23 @@ func apply_conditions(packet: PackedByteArray) -> bool:
 
 func clear_shared_conditions() -> void:
 	weather.shared = false
-	weather.begin_hole(hole_index, hole()["wind"])
+	_begin_weather()
 
 static func shared_conditions(seed_value: int, index: int, sequence: int) -> PackedByteArray:
 	if index < 0 or index >= HOLES.size() or sequence < 0:
 		return PackedByteArray()
-	return WeatherState.scheduled(seed_value, index, sequence, HOLES[index]["wind"])
+	var packet := WeatherState.scheduled(seed_value, index, sequence, HOLES[index]["wind"])
+	# The cliff hole always opens with a strong crosswind, including an online round.
+	if index == 8:
+		var breeze: Vector2 = HOLES[index]["wind"]
+		packet.encode_s8(2, roundi(breeze.x))
+		packet.encode_s8(3, roundi(breeze.y))
+	return packet
+
+func _begin_weather() -> void:
+	weather.begin_hole(hole_index, hole()["wind"])
+	if hole_index == 8 and not weather.shared:
+		weather.wind_mph = Vector2i(hole()["wind"])
 
 func wet_putt_factor() -> float:
 	return 1.0 - 0.22 * (weather.wetness / 100.0)
@@ -127,11 +163,13 @@ func distance() -> float:
 
 func begin(index: int = 0) -> void:
 	hole_index = index
-	weather.begin_hole(index, hole()["wind"])
+	_begin_weather()
 	shot_contact = &""
 	shot_outcome = &""
 	shot_conditions = PackedByteArray()
 	shot_penalty = false
+	bunker_burial = 0
+	shot_tree_hit = false
 	ball = hole()["tee"]
 	strokes = 0
 	state = AIM
@@ -194,18 +232,9 @@ static func in_ellipse(p: Vector2, e: Vector4) -> bool:
 	return Vector2((p.x-e.x)/e.z,(p.y-e.y)/e.w).length_squared() < 1.0
 
 func surface(p: Vector2) -> String:
-	if hole_index == 0:
-		return pine_bend.surface(p)
-	if hole_index == 1:
-		return mirror_pond.surface(p)
-	if hole_index == 2:
-		return copper_ridge.surface(p)
-	if hole_index == 3:
-		return alder_crossing.surface(p)
-	if hole_index == 4:
-		return quarry_shelf.surface(p)
-	if hole_index == 5:
-		return hemlock_fork.surface(p)
+	var course := _course_terrain()
+	if course != null:
+		return course.surface(p)
 	if absf(p.x)>123.0 or p.y<13.0 or p.y>485.0:
 		return "Out of bounds"
 	for shape: Vector4 in hole()["water"]:
@@ -220,19 +249,141 @@ func surface(p: Vector2) -> String:
 	var strip := corridor(p.y)
 	return "Fairway" if strip.y>0 and absf(p.x-strip.x)<strip.y else "Rough"
 
+## Older courses have intentionally modest grade, with pronounced grades on
+## the drawn bluff and quarry. World points are yards; heights are feet.
+func elevation_feet(p: Vector2) -> float:
+	var course := _course_terrain()
+	if course != null and course.has_method("elevation_feet"):
+		return course.elevation_feet(p)
+	var tee: Vector2 = hole()["tee"]
+	var run := cup() - tee
+	var along := clampf((p - tee).dot(run) / run.length_squared(), 0.0, 1.0)
+	match hole_index:
+		0: return -9.0 * sin(along * PI)
+		1: return 11.0 * smoothstep(0.70, 0.98, along)
+		2: return 16.0 * along + 12.0 * smoothstep(0.72, 0.95, along)
+		3: return 61.0 * (1.0 - smoothstep(0.03, 0.28, along)) + 7.0 * along
+		4: return 17.0 * along + 14.0 * smoothstep(0.72, 1.0, along)
+		5: return -11.0 * sin(along * PI) + 7.0 * along
+	return 0.0
+
+func elevation_to(target: Vector2) -> float:
+	return elevation_feet(target) - elevation_feet(ball)
+
+func rough_depth(p: Vector2) -> int:
+	var course := _course_terrain()
+	if course != null and course.has_method("rough_depth"):
+		return clampi(course.rough_depth(p),0,2)
+	if tree_canopy(p).x > 0.0:
+		return 2
+	# The short first cut is represented by proximity to visible mown terrain.
+	for dir in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]:
+		if surface(p + dir * 5.0) in ["Fairway","Green"]:
+			return 0
+	return 1
+
+func carry_penalty(p: Vector2 = ball) -> float:
+	match surface(p):
+		"Bunker": return BUNKER_CARRY[clampi(bunker_burial,0,2)]
+		"Rough": return ROUGH_CARRY[rough_depth(p)]
+	return 0.0
+
+func lie_label() -> String:
+	var lie := surface(ball)
+	match lie:
+		"Bunker":
+			return "BUNKER · %s · −%d%% CARRY" % [["CLEAN","PARTLY BURIED","BURIED"][bunker_burial], roundi(carry_penalty()*100.0)]
+		"Rough":
+			return "ROUGH · %s · −%d%% CARRY" % [["LIGHT","REGULAR","DEEP"][rough_depth(ball)], roundi(carry_penalty()*100.0)]
+	return lie.to_upper()
+
+func _course_terrain() -> RefCounted:
+	match hole_index:
+		0: return pine_bend
+		1: return mirror_pond
+		2: return copper_ridge
+		3: return alder_crossing
+		4: return quarry_shelf
+		5: return hemlock_fork
+		6: return pinewater_isle
+		7: return cedar_run
+		8: return gale_bluff
+	return null
+
+func tree_canopy(p: Vector2) -> Vector2:
+	var course := _course_terrain()
+	if course != null and course.has_method("tree_canopy"):
+		return course.tree_canopy(p)
+	return Vector2.ZERO
+
+func _low_lane(p: Vector2) -> bool:
+	var course := _course_terrain()
+	return course != null and course.has_method("low_lane") and course.low_lane(p)
+
+func _flight_point(u: float) -> Vector2:
+	return shot_start.lerp(_planned_landing - curve,u) + curve * u * u
+
+func _flight_altitude(u: float) -> float:
+	return lerpf(_start_feet,_planned_feet,u) + sin(u*PI)*_apex_feet
+
+func flight_progress() -> float:
+	return clampf(shot_time / maxf(0.001,duration*_tree_end_u),0.0,1.0)
+
+## Normalized air path for simulation and drawing alike, after a possible
+## deflection. XY uses course yards; Z is local height above ground in yards.
+func sample_flight(progress: float) -> Vector3:
+	var u := clampf(progress,0.0,1.0) * _tree_end_u
+	var p := _flight_point(u)
+	var altitude := _flight_altitude(u)
+	if u >= _tree_u:
+		var branch := clampf(inverse_lerp(_tree_u,_tree_end_u,u),0.0,1.0)
+		p = _tree_point.lerp(landing,branch)
+		altitude = lerpf(elevation_feet(_tree_point)+_tree_height,elevation_feet(landing),branch)
+	return Vector3(p.x,p.y,maxf(0.0,altitude-elevation_feet(p))/3.0)
+
+func _trace_tree_contact() -> void:
+	var reach := shot_start.distance_to(_planned_landing)
+	var segments := maxi(2, ceili(reach/1.8))
+	for i in range(1,segments):
+		var u := float(i) / segments
+		if u * reach < 4.0:
+			continue
+		var p := _flight_point(u)
+		var canopy := tree_canopy(p)
+		if canopy.x <= 0.0 or canopy.y < 0.09:
+			continue
+		var clearance := _flight_altitude(u) - elevation_feet(p)
+		if clearance > canopy.x or (_low_lane(p) and clearance < 11.0):
+			continue
+		# A top/edge brush can continue, while a dense hit under the
+		# branches drops nearly underneath the collision point.
+		var dense := canopy.y > 0.40
+		if not dense and clearance < canopy.x * 0.80:
+			continue
+		var solid := dense and clearance < canopy.x * 0.72
+		_tree_u = u
+		_tree_point = p
+		_tree_height = maxf(0.0,clearance)
+		var remainder := _planned_landing - p
+		var traveled := clampf(remainder.length() * 0.11,2.0,9.0) if solid else remainder.length() * 0.59
+		landing = p + remainder.normalized() * minf(remainder.length(),traveled)
+		_tree_end_u = minf(1.0, u + (0.19 if solid else maxf(0.20,(1.0-u)*0.75)))
+		finish = landing + remainder.normalized() * (1.4 if solid else 3.6)
+		return
+
 func club_range() -> float:
-	var modifier := 1.0
-	match surface(ball):
-		"Rough": modifier = 0.84
-		"Bunker": modifier = 0.78 if club == 2 else 0.47
-	if club == 3 and surface(ball) != "Green":
-		modifier *= 0.70
-	return float(CLUBS[club]["range"]) * modifier
+	var base := float(CLUBS[club]["range"])
+	if club == 3:
+		# Keep putting on its own surface and break model.
+		var lie := surface(ball)
+		var ground_factor := 0.78 if lie == "Rough" else 0.62 if lie == "Bunker" else 1.0
+		return base * ground_factor * (1.0 if lie == "Green" else 0.70)
+	return base * (1.0 - carry_penalty())
 
 func aim_distance() -> float:
 	if aim_yards > 0.0:
 		return aim_yards
-	return minf(distance(), club_range())
+	return minf(distance(), float(CLUBS[club]["range"]))
 
 func green_downhill(at: Vector2) -> Vector2:
 	return GreenContours.downhill(hole_index, at - cup())
@@ -265,21 +416,12 @@ func _prepare_putt(reach: float) -> void:
 
 func advice() -> float:
 	var yards := aim_distance()
-	var reach := maxf(1.0, club_range())
 	if club == 3:
 		return clampf(yards / maxf(1.0, putt_reach()), 0.055, 1.0)
-	# Recommend clean-contact distance along the aim line. Crosswind still
-	# moves the actual ball sideways; it does not move the player's target.
-	var projected_wind := wind().dot(aim)
-	var base_roll: float = CLUBS[club]["roll"]
-	var power_hint := clampf(yards / reach, 0.055, 1.0)
-	for i in range(3):
-		var drift := wind() * (0.44 + 0.65 * power_hint)
-		var carry := ball + aim * reach * power_hint + drift
-		var roll_bonus := base_roll * roll_factor(surface(carry)) * wet_roll_factor()
-		power_hint = clampf((yards - 0.44 * projected_wind) /
-			maxf(1.0, reach * (1.0 + roll_bonus) + 0.65 * projected_wind), 0.055, 1.0)
-	return power_hint
+	# Ideal flat, dry, clean-lie shot including nominal fairway rollout.
+	# Real lie, landing surface, weather and altitude only affect the ball.
+	var flat_reach := float(CLUBS[club]["range"]) * (1.0 + float(CLUBS[club]["roll"]))
+	return clampf(yards / flat_reach, 0.055, 1.0)
 
 static func roll_factor(terrain: String) -> float:
 	match terrain:
@@ -341,6 +483,10 @@ func launch(level: float, miss: float = 0.0) -> void:
 	shot_outcome = &""
 	shot_penalty = false
 	_bunker_effect_shown = false
+	shot_tree_hit = false
+	_tree_u = 2.0
+	_tree_end_u = 1.0
+	_arrival_drop = 0.0
 	power = clampf(level,0.055,1.0)
 	strokes += 1
 	var putt := club == 3
@@ -351,8 +497,26 @@ func launch(level: float, miss: float = 0.0) -> void:
 	curve = Vector2.ZERO if putt else Vector2(-aim.y, aim.x) * reach * 0.27 * clampf(miss,-1.0,1.0)
 	shot_start = ball
 	landing = shot_start if putt else shot_start + aim * reach + wind_drift + curve
-	var bounce_dir := aim if putt else (aim * reach + wind_drift + curve * 2.0).normalized()
-	finish = shot_start + aim * reach if putt else landing + bounce_dir * reach * float(CLUBS[club]["roll"])
+	if not putt:
+		_start_feet = elevation_feet(shot_start)
+		# Use the prospective touchdown height. A bounded fixed-point blend
+		# avoids oscillation when the flat landing straddles a cliff edge.
+		var flat_landing := landing
+		var loft_factor := lerpf(0.23, 1.0, power) * (0.90 if club == 2 else 0.96 if club == 1 else 1.0)
+		for i in 4:
+			var difference := _start_feet - elevation_feet(landing)
+			var gain := clampf(difference / 3.0 * loft_factor, -reach*0.40, minf(40.0,reach*0.36))
+			var estimate := flat_landing + aim * gain
+			landing = estimate if i == 0 else landing.lerp(estimate, 0.70)
+		_planned_landing = landing
+		_planned_feet = elevation_feet(landing)
+		_arrival_drop = _start_feet - _planned_feet
+		_apex_feet = float(CLUBS[club]["lift"]) * 3.0 * power
+	var bounce_dir := aim if putt else (landing - shot_start + curve).normalized()
+	var slope_roll := 1.0 - clampf(_arrival_drop / 270.0,0.0,0.30)
+	finish = shot_start + aim * reach if putt else landing + bounce_dir * reach * float(CLUBS[club]["roll"]) * slope_roll
+	if not putt:
+		_trace_tree_contact()
 	carry_last = shot_start.distance_to(landing)
 	swing_time = CONTACT_TIME
 	shot_time = 0.0
@@ -370,10 +534,17 @@ func step(dt: float) -> void:
 		FLIGHT:
 			swing_time += dt
 			shot_time += dt
-			var u := minf(shot_time/duration,1.0)
-			ball = shot_start.lerp(landing - curve,u) + curve * u * u
-			height = sin(u*PI)*float(CLUBS[club]["lift"])*power
-			if u >= 1:
+			var progress := flight_progress()
+			if not shot_tree_hit and progress * _tree_end_u >= _tree_u:
+				shot_tree_hit = true
+				message = "TREE HIT"
+				event.emit("tree")
+				landscape_effect.emit(&"tree", _tree_point)
+			var sample := sample_flight(progress)
+			ball = Vector2(sample.x,sample.y)
+			height = sample.z
+			if progress >= 1.0:
+				ball = landing
 				height = 0.0
 				if _penalty():
 					return
@@ -423,10 +594,21 @@ func _finish_lie() -> void:
 	if lie == "Bunker" and not _bunker_effect_shown:
 		landscape_effect.emit(&"bunker", ball)
 	shot_outcome = StringName(lie.to_lower())
+	if lie == "Bunker":
+		# A putt trickling into sand sits clean. Steeper/faster arrivals
+		# bury more deeply, including on wet sand.
+		var load := power + maxf(_arrival_drop,0.0)/180.0 + weather.wetness/350.0
+		bunker_burial = 0 if shot_club == 3 or load < 0.48 else 1 if load < 0.88 else 2
+	else:
+		bunker_burial = 0
 	var note := "%s lie. Drag the aim circle." % lie
+	if lie in ["Rough","Bunker"]:
+		note = lie_label()
 	if yards <= 12.0:
 		shot_outcome = &"close" if lie == "Green" or lie == "Fairway" else shot_outcome
 		note = "%.1f yd to pin · %s" % [yards, lie]
+	if shot_tree_hit:
+		note = "TREE HIT · " + (lie_label() if lie in ["Rough", "Bunker"] else lie)
 	_recover(note)
 
 func _settled() -> void:

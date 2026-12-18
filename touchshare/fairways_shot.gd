@@ -1,6 +1,7 @@
 extends RefCounted
 ## Numbered, idempotent match payload. Quantized i16 coordinates (1/32 yard).
-const COURSE_VERSION := 1
+const Round = preload("res://round.gd")
+const COURSE_VERSION := 2 # Nine-hole routes and new flight/lie rules.
 const SIZE := 14
 const PENALTY := 1
 const HOLED := 2
@@ -21,7 +22,7 @@ static func pack(serial: int, hole: int, flags: int, ball: Vector2, strokes: int
 	return out
 
 static func unpack(body: PackedByteArray) -> Dictionary:
-	if body.size() != SIZE or body[9] != COURSE_VERSION or body[2] > 5 or body[3] > 15:
+	if body.size() != SIZE or body[9] != COURSE_VERSION or body[2] >= Round.HOLES.size() or body[3] > 15:
 		return {}
 	if body[8] < 1 or body[8] > 13 or body[10] > 3 or body[11] > 100:
 		return {}

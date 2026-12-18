@@ -8,6 +8,7 @@ const PortraitArea := Rect2(20, 187, 286, 198)
 const BodySpot := Vector2(94, 207)
 const BodyScale := 0.661
 var body := Node2D.new()
+var club_layer := Node2D.new()
 var portrait := Sprite2D.new()
 var prefs := ConfigFile.new()
 var gender := "male"
@@ -30,6 +31,7 @@ var expression := 0
 var frame := 0
 var tilt := 0.0
 var body_image: Texture2D
+var club_image: Texture2D
 var mat_body := ShaderMaterial.new()
 var mat_face := ShaderMaterial.new()
 var portraits := {}
@@ -39,12 +41,15 @@ var big_reaction := false
 
 func _ready() -> void:
 	# The parent draws the existing shot background. This child draws only within its inset.
+	add_child(club_layer)
 	add_child(body)
 	add_child(portrait)
 	body.draw.connect(_draw_pose)
+	club_layer.draw.connect(_draw_club)
 	mat_body.shader = BodyMaterial
 	mat_face.shader = FaceMaterial
 	body.material = mat_body
+	club_layer.material = mat_body
 	portrait.material = mat_face
 	portrait.visible = false
 	portrait.centered = true
@@ -141,7 +146,8 @@ func choose(which: String) -> void:
 	refresh()
 
 func refresh() -> void:
-	body_image = load("res://art/avatars/%s-body.webp" % gender)
+	body_image = load("res://art/avatars/%s-golfer.webp" % gender)
+	club_image = load("res://art/avatars/%s-club.webp" % gender)
 	mat_body.set_shader_parameter("skin_mask", load("res://art/avatars/%s-body-skin.webp" % gender))
 	portraits = _assets(gender, preset)
 	var key := gender + preset
@@ -157,6 +163,7 @@ func refresh() -> void:
 		match_face_to_skin(false)
 	apply_colours()
 	body.queue_redraw()
+	club_layer.queue_redraw()
 
 func apply_colours() -> void:
 	mat_body.set_shader_parameter("shade", maxf(-0.78,shade - (0.26 if preset == "deep" else 0.0)))
@@ -320,6 +327,7 @@ func reset_view() -> void:
 	big_reaction = false
 	portrait.visible = false
 	body.visible = true
+	club_layer.visible = true
 
 func watch() -> void:
 	view_mode = 1
@@ -328,6 +336,7 @@ func watch() -> void:
 	fallback_lift = 0.0
 	apply_colours()
 	body.visible = false
+	club_layer.visible = false
 	portrait.visible = true
 
 func react(outcome: StringName) -> void:
@@ -365,6 +374,7 @@ func step(dt: float) -> void:
 				outcome_time = 0.70
 				portrait.visible = false
 				body.visible = true
+				club_layer.visible = true
 				pose(5, 0.0)
 			else:
 				reset_view()
@@ -374,13 +384,20 @@ func pose(which: int, rotation: float) -> void:
 		frame = which
 		tilt = rotation
 		body.queue_redraw()
+		club_layer.queue_redraw()
 
 func _draw_pose() -> void:
-	if body_image == null:
+	_draw_atlas(body,body_image)
+
+func _draw_club() -> void:
+	_draw_atlas(club_layer,club_image)
+
+func _draw_atlas(layer: Node2D, atlas: Texture2D) -> void:
+	if atlas == null:
 		return
 	var source := Rect2(Vector2(frame % 4, floori(frame / 4.0)) * PoseSize, PoseSize)
 	# Rotate the backswing around the soles, never around the texture corner.
 	var anchor := Vector2(65, 239) * BodyScale
-	body.draw_set_transform(BodySpot + anchor, tilt)
-	body.draw_texture_rect_region(body_image, Rect2(-anchor, PoseSize * BodyScale), source)
-	body.draw_set_transform(Vector2.ZERO)
+	layer.draw_set_transform(BodySpot + anchor, tilt)
+	layer.draw_texture_rect_region(atlas, Rect2(-anchor, PoseSize * BodyScale), source)
+	layer.draw_set_transform(Vector2.ZERO)

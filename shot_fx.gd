@@ -24,17 +24,13 @@ func trail(game: Node2D, bounds: Rect2) -> void:
 	var tint := COPPER if g.shot_contact in [&"hook", &"slice"] else IVORY
 	var tip: Vector2 = g.ball
 	var start: Vector2 = g.roll_start
-	var travel: float = clampf(g.shot_time / g.duration, 0, 1) if airborne else 0.0
-	var curve: Vector2 = g.curve
-	var linear: Vector2 = g.landing - curve
+	var travel: float = g.flight_progress() if airborne else 0.0
 	for i in range(1, 23):
 		var progress := float(i) / 23.0
 		var p: Vector2
 		if airborne:
-			var at := travel * progress
-			var on_course: Vector2 = g.shot_start.lerp(linear, at) + curve * at * at
-			var height := sin(at * PI) * float(g.CLUBS[g.shot_club]["lift"]) * float(g.power)
-			p = game.world(on_course) - Vector2(0, minf(34, height * 0.84))
+			var sample: Vector3 = g.sample_flight(travel * progress)
+			p = game.world(Vector2(sample.x,sample.y)) - Vector2(0, minf(34, sample.z * 0.84))
 		else:
 			p = game.world(start.lerp(tip, progress))
 		if bounds.grow(-5).has_point(p):
@@ -63,6 +59,11 @@ func draw_impact(game: Node2D, bounds: Rect2) -> void:
 			var d := Vector2(cos(i * 2.4) * (3 + u * 12), -absf(sin(i * 2.4) * u * 14) - 2)
 			game.draw_arc(p + d, 1.5 + u * 3.2, 3.1, 5.8, 8, Color(CREAM, fade * 0.80), 1.4, true)
 			game.draw_line(p + d, p + d + Vector2(2.0, -1.6), Color(CREAM.darkened(0.26), fade), 0.8, true)
+	elif kind == &"tree":
+		for i in 9:
+			var direction := Vector2(cos(i*2.39), sin(i*2.39))
+			var offset := direction * (3 + 15*u) + Vector2(0,7*u*u)
+			game.draw_line(p+offset, p+offset+direction*3.8, Color(Color("#bed08d"),fade*0.84),1.3,true)
 	elif longer:
 		for i in 12:
 			var dir := Vector2.RIGHT.rotated(i * TAU / 12.0)

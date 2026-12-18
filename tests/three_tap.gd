@@ -7,6 +7,10 @@ class TestRound extends "res://round.gd":
 	var test_wind := Vector2.ZERO
 	func wind() -> Vector2:
 		return test_wind
+	func elevation_feet(_p: Vector2) -> float:
+		return 0.0
+	func tree_canopy(_p: Vector2) -> Vector2:
+		return Vector2.ZERO
 
 func _initialize() -> void:
 	verify.call_deferred()

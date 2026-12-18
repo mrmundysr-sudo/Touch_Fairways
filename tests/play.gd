@@ -59,7 +59,8 @@ func verify() -> void:
 				tap(game, Vector2(420, 265))
 			assert(r.strokes == before + 1)
 			_settle(r)
-		assert(r.state == (R.ROUND_DONE if hole == R.HOLES.size() - 1 else R.HOLED))
+		assert(r.state == (R.ROUND_DONE if hole == R.HOLES.size() - 1 else R.HOLED), "Hole %d ended in state %d after %d strokes: %s" % [hole+1,r.state,r.strokes,r.message])
+		assert(not r.last_picked_up,"Hole %d reached the limit" % (hole+1))
 		stroke_record.append(r.strokes)
 		if hole < R.HOLES.size() - 1: tap(game, game.IllustratedSwing.get_center())
 	assert(r.scores.size() == R.HOLES.size())
@@ -72,7 +73,7 @@ func verify() -> void:
 	tap(game, game.IllustratedSwing.get_center())
 	assert(r.hole()["name"] == "Pine Bend")
 	assert(r.hole_index==0 and r.strokes==0 and r.scores.is_empty())
-	print("Full six-hole round played from the tees in ",stroke_record," strokes; aiming, contact, meter, penalty and replay passed.")
+	print("Full round played from the tees in ",stroke_record," strokes; aiming, contact, meter, penalty and replay passed.")
 	game.free()
 	quit()
 
@@ -98,6 +99,7 @@ func _best_shot(r) -> Array:
 			var target: float = sim.advice()
 			for power in [0.11,0.24,0.41,0.60,0.76,0.92,1.0,target*0.89,target,target*1.10]:
 				sim.ball=r.ball
+				sim.bunker_burial=r.bunker_burial
 				sim.state=R.AIM
 				sim.strokes=0
 				sim.club=c

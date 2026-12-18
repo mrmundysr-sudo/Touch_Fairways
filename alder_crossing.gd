@@ -78,3 +78,24 @@ func surface(point: Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(at, tee_fairway) or Geometry2D.is_point_in_polygon(at, lower_fairway):
 		return "Fairway"
 	return "Rough" if Geometry2D.is_point_in_polygon(at, playable) else "Out of bounds"
+
+
+## Traced stand footprints from the approved course illustration.
+const TreeTrace = preload("res://course_terrain_trace.gd")
+const TREE_STANDS := [[Vector2(117,399),Vector2(50,84),63.0],
+	[Vector2(202,227),Vector2(52,76),60.0],
+	[Vector2(315,202),Vector2(46,49),51.0],
+	[Vector2(757,202),Vector2(56,56),62.0],
+	[Vector2(887,272),Vector2(55,74),58.0],
+	[Vector2(1032,424),Vector2(49,88),65.0],
+	[Vector2(94,934),Vector2(56,87),65.0],
+	[Vector2(158,850),Vector2(52,60),56.0],
+	[Vector2(952,1070),Vector2(64,73),68.0],
+	[Vector2(1096,1147),Vector2(45,87),67.0]]
+
+func tree_canopy(point: Vector2) -> Vector2:
+	return TreeTrace.canopy_at(world_to_art(point), TREE_STANDS)
+
+func low_lane(point: Vector2) -> bool:
+	var at := world_to_art(point)
+	return Rect2(168, 862, 27, 38).has_point(at)

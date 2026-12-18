@@ -16,7 +16,15 @@ const AlderPlate = preload("res://art/alder-crossing.png")
 const CopperRidge = preload("res://copper_ridge.gd")
 const CopperPlate = preload("res://art/copper-ridge.png")
 const PortraitCourseMap := Rect2(402, 0, 481, 560)
-const IllustratedHoles := [0, 1, 2, 3, 4, 5]
+const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8]
+const PinewaterIsle = preload("res://pinewater_isle.gd")
+const PinewaterPlate = preload("res://art/pinewater-isle.png")
+const CedarRun = preload("res://cedar_run.gd")
+const CedarPlate = preload("res://art/cedar-run.png")
+const GaleBluff = preload("res://gale_bluff.gd")
+const GalePlate = preload("res://art/gale-bluff.png")
+const BunkerShot = preload("res://art/bunker-shot-view.png")
+const GreenShot = preload("res://art/green-shot-view.png")
 const MirrorPond = preload("res://mirror_pond.gd")
 const MirrorPlate = preload("res://art/mirror-pond.png")
 const MirrorCandidatePath := "res://art/optional/mirror-pond-compact.png"
@@ -63,6 +71,7 @@ var g = Round.new()
 var golfer_look := GolferLook.new()
 var golfer_setup := GolferSetup.new()
 var mirror_art: Texture2D = MirrorPlate
+var shot_view_lie := ""
 var online
 var font: Font = ThemeDB.fallback_font
 var stage := Node2D.new()
@@ -110,10 +119,11 @@ func _ready() -> void:
 	storm_audio.stream = _tone(49, 1.60, 0.27)
 	sounds = {"strike": _tone(720,0.075,0.22), "miss": _tone(206,0.13,0.40),
 		"putt": _tone(350,0.055,0.16), "land": _tone(153,0.100,0.28),
-		"water": _tone(96,0.24,0.32),"cup": _tone(783,0.45,0.11),
+		"water": _tone(96,0.24,0.32), "tree": _tone(119,0.125,0.92), "cup": _tone(783,0.45,0.11),
 		"celebrate": _tone(880,0.65,0.07)}
 	g.changed.connect(func():
 		_refresh_green_view()
+		_refresh_shot_view()
 		stage.queue_redraw()
 		shot_fx.clear())
 	g.landscape_effect.connect(func(kind: StringName, at: Vector2): shot_fx.impact(kind, at, clock))
@@ -160,6 +170,7 @@ func _process(dt: float) -> void:
 		golfer_look.react(outcome)
 	golfer_look.step(dt)
 	_refresh_green_view()
+	_refresh_shot_view()
 	if ambient_ink.tick(self, minf(dt, 0.05)) and not g.muted:
 		storm_audio.play()
 	if online != null: online.update(dt)
@@ -340,6 +351,18 @@ func _refresh_green_view() -> void:
 	if not is_equal_approx(old_zoom, green_zoom) or not old_focus.is_equal_approx(green_focus):
 		stage.queue_redraw()
 
+func _refresh_shot_view() -> void:
+	var lie: String = g.surface(g.shot_start if g.state in [Round.FLIGHT, Round.ROLL] else g.ball)
+	if shot_view_lie != lie:
+		shot_view_lie = lie
+		stage.queue_redraw()
+
+func _shot_background() -> Texture2D:
+	match shot_view_lie:
+		"Bunker": return BunkerShot
+		"Green": return GreenShot
+	return PinePlate
+
 func world(p: Vector2) -> Vector2:
 	var pos := _base_world(p)
 	return map_bounds().get_center() + (pos - green_focus) * green_zoom if green_zoom > 1.0 else pos
@@ -361,6 +384,12 @@ func _base_world(p: Vector2) -> Vector2:
 		return PortraitCourseMap.position + QuarryShelf.world_to_art(p) * PortraitCourseMap.size / QuarryShelf.SIZE
 	if g.hole_index == 5:
 		return PortraitCourseMap.position + HemlockFork.world_to_art(p) * PortraitCourseMap.size / HemlockFork.SIZE
+	if g.hole_index == 6:
+		return PortraitCourseMap.position + PinewaterIsle.world_to_art(p) * PortraitCourseMap.size / PinewaterIsle.SIZE
+	if g.hole_index == 7:
+		return PortraitCourseMap.position + CedarRun.world_to_art(p) * PortraitCourseMap.size / CedarRun.SIZE
+	if g.hole_index == 8:
+		return PortraitCourseMap.position + GaleBluff.world_to_art(p) * PortraitCourseMap.size / GaleBluff.SIZE
 	return WorldOrigin + p * Scale
 
 func _base_screen_to_world(point: Vector2) -> Vector2:
@@ -376,6 +405,12 @@ func _base_screen_to_world(point: Vector2) -> Vector2:
 		return QuarryShelf.art_to_world((point - PortraitCourseMap.position) * QuarryShelf.SIZE / PortraitCourseMap.size)
 	if g.hole_index == 5:
 		return HemlockFork.art_to_world((point - PortraitCourseMap.position) * HemlockFork.SIZE / PortraitCourseMap.size)
+	if g.hole_index == 6:
+		return PinewaterIsle.art_to_world((point - PortraitCourseMap.position) * PinewaterIsle.SIZE / PortraitCourseMap.size)
+	if g.hole_index == 7:
+		return CedarRun.art_to_world((point - PortraitCourseMap.position) * CedarRun.SIZE / PortraitCourseMap.size)
+	if g.hole_index == 8:
+		return GaleBluff.art_to_world((point - PortraitCourseMap.position) * GaleBluff.SIZE / PortraitCourseMap.size)
 	return (point - WorldOrigin) / Scale
 
 func map_bounds() -> Rect2:
@@ -419,7 +454,13 @@ func _draw_course_plate(plate: Texture2D, source: Rect2) -> void:
 func _scenery() -> void:
 	if g.hole_index in IllustratedHoles:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
-		if g.hole_index == 5:
+		if g.hole_index == 8:
+			_draw_course_plate(GalePlate, Rect2(Vector2.ZERO, GalePlate.get_size()))
+		elif g.hole_index == 7:
+			_draw_course_plate(CedarPlate, Rect2(Vector2.ZERO, CedarPlate.get_size()))
+		elif g.hole_index == 6:
+			_draw_course_plate(PinewaterPlate, Rect2(Vector2.ZERO, PinewaterPlate.get_size()))
+		elif g.hole_index == 5:
 			_draw_course_plate(HemlockPlate, Rect2(Vector2.ZERO, HemlockPlate.get_size()))
 		elif g.hole_index == 4:
 			_draw_course_plate(QuarryPlate, Rect2(Vector2.ZERO, QuarryPlate.get_size()))
@@ -433,7 +474,13 @@ func _scenery() -> void:
 			_draw_course_plate(PinePlate, CourseArtwork)
 		panel(stage, Rect2(5, 5, 315, 550), IllustratedInk, IllustratedEdge, 10)
 		panel(stage, IllustratedShot, IllustratedInk, IllustratedEdge, 4)
-		stage.draw_texture_rect_region(PinePlate, IllustratedShot.grow(-2), ShotArtwork)
+		var plate := _shot_background()
+		if plate == PinePlate:
+			stage.draw_texture_rect_region(plate, IllustratedShot.grow(-2), ShotArtwork)
+		else:
+			var crop := plate.get_size()
+			crop.x = crop.y * (IllustratedShot.size.x - 4.0) / (IllustratedShot.size.y - 4.0)
+			stage.draw_texture_rect_region(plate, IllustratedShot.grow(-2), Rect2((plate.get_size()-crop)*0.5,crop))
 		return
 	stage.draw_rect(Rect2(0,0,960,560),Ink)
 	for j in range(28):
@@ -600,12 +647,15 @@ func _draw_illustrated() -> void:
 	text(Vector2(27, 124), g.hole()["name"], 25, ivory)
 	text(Vector2(27, 153), "PAR %d   STROKES %d" % [g.hole()["par"], g.strokes], 13, ivory)
 	right(Vector2(297, 106), "%d yd" % roundi(g.distance()), 24, ivory)
-	right(Vector2(297, 129), g.surface(g.ball).to_upper(), 12, Mint)
+	var elevation: int = roundi(g.elevation_to(g.cup()))
+	if elevation != 0:
+		right(Vector2(297, 129), "%s %d ft" % ["↑" if elevation > 0 else "↓", absi(elevation)], 12, Mint)
 	right(Vector2(297, 153), "WIND %d mph" % roundi(g.wind().length()), 12, ivory)
 	var conditions: String = Round.WeatherState.NAMES[g.weather.kind].to_upper()
 	# This extra compact line is independent from the existing wind arrow.
 	var turf := "WET TURF %d%%" % g.weather.wetness if g.weather.wetness > 0 else "DRY TURF"
-	text(Vector2(28, 166), "%s  ·  %s" % [conditions, turf], 9, AimGuide if g.weather.wetness else Light)
+	var lie: String = g.lie_label() if g.state not in [Round.FLIGHT,Round.ROLL] else "BALL IN PLAY"
+	text(Vector2(28, 167), lie, 11, AimGuide if lie.contains("%") else Mint)
 	var wind_direction: Vector2 = g.wind().normalized()
 	var wind_tail := Vector2(210, 149)
 	var wind_tip := wind_tail + wind_direction * 12
@@ -613,7 +663,7 @@ func _draw_illustrated() -> void:
 	draw_line(wind_tip, wind_tip - wind_direction.rotated(0.65) * 4, Mint, 1.5, true)
 	draw_line(wind_tip, wind_tip - wind_direction.rotated(-0.65) * 4, Mint, 1.5, true)
 	draw_rect(Rect2(20, 188, 92, 21), Color(0.07, 0.07, 0.06, 0.83))
-	text(Vector2(26, 203), "GREEN SIDE" if g.club == 3 else "SHOT VIEW", 11, ivory)
+	text(Vector2(26, 203), "GREEN SIDE" if shot_view_lie == "Green" else ("BUNKER" if shot_view_lie == "Bunker" else "SHOT VIEW"), 11, ivory)
 
 	var time: float = g.swing_time if g.state in [Round.FLIGHT, Round.ROLL] else 0.0
 	var frame := 0
@@ -636,6 +686,13 @@ func _draw_illustrated() -> void:
 		var ball := Vector2(208,361)
 		draw_circle(ball,4,Ink)
 		draw_circle(ball,3.2,ivory)
+		if shot_view_lie == "Bunker":
+			var buried: int = g.bunker_burial
+			if buried > 0:
+				# Sand occludes the lower ball; the sprite/club never bake onto the plate.
+				var sand := Color("#e6cfaa")
+				draw_colored_polygon(PackedVector2Array([ball+Vector2(-5,4),ball+Vector2(-4,2-buried),ball+Vector2(0,3-2*buried),ball+Vector2(5,2-buried),ball+Vector2(6,5)]),sand)
+				draw_line(ball+Vector2(-5,2-buried),ball+Vector2(4,2-buried),sand.darkened(0.19),0.7,true)
 
 	_draw_swing_meter(IllustratedMeter, dark, Color("#53514a"), Mint)
 
@@ -658,8 +715,11 @@ func _draw_illustrated() -> void:
 		status.clear()
 		status.add_string(g.message, font, 11)
 	status.draw(get_canvas_item(), Vector2(24, 494), ivory)
+	text(Vector2(24, 521), "%s  ·  %s" % [conditions, turf], 10, AimGuide if g.weather.wetness else Light)
 	if g.aim_yards > 0.0 and g.state in [Round.AIM, Round.ARMED, Round.METER]:
-		text(Vector2(24, 538), "AIM %d yd  ·  POWER %d%%" % [roundi(g.aim_yards), roundi(g.advice()*100)], 11, AimGuide)
+		var aim_delta: int = roundi(g.elevation_to(g.ball + g.aim * g.aim_distance()))
+		var grade := "" if aim_delta == 0 else " · %s %d ft" % ["↑" if aim_delta > 0 else "↓",absi(aim_delta)]
+		text(Vector2(24, 538), "AIM %d yd%s  ·  REF %d%%" % [roundi(g.aim_yards), grade, roundi(g.advice()*100)], 11, AimGuide)
 	if g.best > 0:
 		right(Vector2(304, 538), "BEST %d STROKES" % g.best, 12, ivory)
 
@@ -790,21 +850,21 @@ func _draw_score() -> void:
 	if g.state == Round.ROUND_DONE and arcade_solo and not arcade_mode.is_empty():
 		_draw_arcade()
 		return
-	panel(self,Rect2(518,146,386,283),Color("#1b1e20"),Color("#9bbe87"),18)
-	text(Vector2(542,181),g.message.to_upper(),24,Yellow)
-	text(Vector2(542,208),"SCORECARD",14,Mint)
+	panel(self,Rect2(500,104,394,325),Color("#1b1e20"),Color("#9bbe87"),18)
+	text(Vector2(523,138),g.message.to_upper(),21,Yellow)
+	text(Vector2(523,161),"SCORECARD",13,Mint)
 	var total := 0
 	var total_par := 0
 	for i in range(g.scores.size()):
 		var score: int = g.scores[i]
 		var h := Round.HOLES[i]
-		var y := 240.0+i*24.0
-		text(Vector2(542,y),"%d   %s" % [i+1,h["name"]],17)
-		right(Vector2(875,y),"%d  /  PAR %d" % [score,h["par"]],15,Light)
+		var y := 185.0+i*23.0
+		text(Vector2(523,y),"%d   %s" % [i+1,h["name"]],17)
+		right(Vector2(869,y),"%d  /  PAR %d" % [score,h["par"]],15,Light)
 		total += score
 		total_par += h["par"]
 	var delta := total-total_par
-	text(Vector2(542,400),"TOTAL   %d   ·   %s" % [total,"EVEN" if delta == 0 else ("%+d" % delta)],20,Mint)
+	text(Vector2(523,400),"TOTAL   %d   ·   %s" % [total,"EVEN" if delta == 0 else ("%+d" % delta)],20,Mint)
 	if g.state == Round.ROUND_DONE and arcade_solo:
 		_draw_arcade()
 
