@@ -64,14 +64,17 @@ func draw_weather(game: Node2D, bounds: Rect2) -> void:
 
 func _draw_rain(game: Node2D, bounds: Rect2, now: float) -> void:
 	var speed := 181.0 + 89 * _rain
-	var bx := clampf(4.0 + _wind.x * 0.54, -14.0, 16.0)
-	var len := 6.0 + 7.0 * _rain
-	var pen := Color(0.73, 0.82, 0.91, 0.25 * _rain)
+	var bx := clampf(7.0 + _wind.x * 0.72, -17.0, 20.0)
+	var len := 8.0 + 11.0 * _rain
+	var pen := Color(0.79, 0.87, 0.96, 0.48 * _rain)
 	for i in range(roundi(110 * _rain)):
 		var p := bounds.position + Vector2(fposmod(i * 173.7 + now * bx * 14, bounds.size.x), fposmod(i * 67.3 + now * speed, bounds.size.y))
 		var tip := p + Vector2(bx, len * (0.71 + (i % 4) * 0.11))
 		if bounds.has_point(p) and bounds.has_point(tip):
-			game.draw_line(p, tip, pen, 0.75, true)
+			# An ink under-stroke keeps rain visible over cream rocks; the
+			# blue edge reads over the dark pines without whitening the map.
+			game.draw_line(p + Vector2(0.65, 0.0), tip, Color(0.12, 0.18, 0.24, 0.42 * _rain), 1.35, true)
+			game.draw_line(p, tip, pen, 0.95, true)
 	# Probe at current zoom rather than using a rectangular pond approximation.
 	for i in 22:
 		# Cache nothing camera-relative: every arc segment follows the real
@@ -80,14 +83,14 @@ func _draw_rain(game: Node2D, bounds: Rect2, now: float) -> void:
 		var phase := fposmod(now * 1.9 + i * 0.571, 1.0)
 		if game.g.surface(game.screen_to_world(p)) != "Water":
 			continue
-		var radius := 1.0 + phase * 5.5
+		var radius := 1.0 + phase * 7.0
 		for a in 8:
 			var angle := a * TAU / 8.0
 			var next := (a + 1) * TAU / 8.0
 			var start := p + Vector2(cos(angle), 0.55 * sin(angle)) * radius
 			var end := p + Vector2(cos(next), 0.55 * sin(next)) * radius
 			if bounds.has_point(start) and bounds.has_point(end) and game.g.surface(game.screen_to_world(start)) == "Water" and game.g.surface(game.screen_to_world(end)) == "Water" and game.g.surface(game.screen_to_world(start.lerp(end, 0.5))) == "Water":
-				game.draw_line(start, end, Color(0.75, 0.87, 0.94, (1.0 - phase) * _rain * 0.76), 0.9, true)
+				game.draw_line(start, end, Color(0.75, 0.87, 0.94, (1.0 - phase) * _rain * 0.95), 0.9, true)
 
 func _draw_birds(game: Node2D, bounds: Rect2, now: float) -> void:
 	var t := (now - _bird_at) / 7.0
