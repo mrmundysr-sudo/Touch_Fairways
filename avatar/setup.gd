@@ -678,15 +678,14 @@ func _select_review_slot(which: int) -> void:
 
 func _show_ink_preview() -> void:
 	state = "preview"
-	_heading("Preview your inked golfer", "Tap a portrait to adjust it. The green check saves all three together.")
+	_heading("Preview your inked golfer", "Tap a portrait to adjust or replace it. The green check saves all three together.")
 	_build_previews(146)
 	_add_tone()
 	var actions := _row()
 	if _has_source(slot):
 		button("Adjust crop", _adjust_saved_crop.bind(true), actions)
-	else:
-		button("Take selfie", _take, actions)
-		button("Import photo", _import, actions)
+	button("Take new selfie" if look.slot_texture(slot) != null else "Take selfie", _take, actions)
+	button("Import photo", _import, actions)
 	button("All photo slots", show_look, actions)
 	button("Cancel", _close, actions)
 	var spacer := Control.new()
