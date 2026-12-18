@@ -264,8 +264,8 @@ func _rich_tone(hz: float, duration: float, grit: float, body: float = 0.35, cli
 		var overtone := sin(TAU * hz * 2.07 * t) * body
 		var noise := rng.randf_range(-1.0, 1.0) * grit
 		var click_env := exp(-t * 90.0) if click > 0.0 else 0.0
-		var signal := (0.55 * fundamental + overtone + noise + click * click_env * rng.randf_range(-1.0, 1.0)) * env
-		data.encode_s16(i * 2, int(clampf(signal, -1.0, 1.0) * 30000.0))
+		var sample_value := (0.55 * fundamental + overtone + noise + click * click_env * rng.randf_range(-1.0, 1.0)) * env
+		data.encode_s16(i * 2, int(clampf(sample_value, -1.0, 1.0) * 30000.0))
 	wave.data = data
 	return wave
 
@@ -283,8 +283,8 @@ func _impact(hz: float, duration: float, thump: float = 0.6) -> AudioStreamWAV:
 		var env := smoothstep(0.0, 0.008, t) * pow(maxf(0.0, 1.0 - t / duration), 2.1)
 		var body := sin(TAU * hz * t * (1.0 - 0.4 * t)) * thump
 		var crack := exp(-t * 55.0) * rng.randf_range(-0.7, 0.7)
-		var signal := (body + crack) * env
-		data.encode_s16(i * 2, int(clampf(signal, -1.0, 1.0) * 28000.0))
+		var sample_value := (body + crack) * env
+		data.encode_s16(i * 2, int(clampf(sample_value, -1.0, 1.0) * 28000.0))
 	wave.data = data
 	return wave
 func _play(key: String) -> void:
