@@ -26,6 +26,11 @@ var crop_sliders: Array[HSlider] = []
 var photo_touches := {}
 var mouse_panning := false
 var tone_preview: Array[TextureRect] = []
+var review_buttons: Array[Button] = []
+var review_touch := -1
+var review_target: Button
+var review_start := Vector2.ZERO
+var crop_from_review := false
 var flash: Label
 var state := "look"
 var media
@@ -95,6 +100,8 @@ func button(words: String, f: Callable, parent: Control) -> Button:
 	b.add_theme_stylebox_override("pressed", _style(Color("#4e593e"),Color("#f0e6bf"),7,9))
 	b.pressed.connect(f)
 	parent.add_child(b)
+	if state == "preview":
+		review_buttons.append(b)
 	return b
 
 func _row(parent: Control = content) -> HBoxContainer:
@@ -106,6 +113,7 @@ func _row(parent: Control = content) -> HBoxContainer:
 func _heading(title: String, explain: String) -> void:
 	_reset_gestures()
 	touch_sliders.clear()
+	review_buttons.clear()
 	crop_sliders.clear()
 	for child in content.get_children():
 		content.remove_child(child)
@@ -190,7 +198,7 @@ func _has_source(slot_index: int) -> bool:
 		return not edits[slot_index].is_empty()
 	return FileAccess.file_exists(look.frame_path(slot_index))
 
-func _adjust_saved_crop() -> void:
+func _adjust_saved_crop(from_review: bool = false) -> void:
 	if not _has_source(slot):
 		_error("The older Watching portrait has no original crop. Import or take a replacement to reframe it.")
 		return
@@ -205,6 +213,7 @@ func _adjust_saved_crop() -> void:
 		_error("The original photo isn’t available. You can replace this portrait.")
 		return
 	recrop_existing = true
+	crop_from_review = from_review
 	zoom = crop_fit.x
 	shift_x = crop_fit.y
 	shift_y = crop_fit.z
@@ -284,17 +293,36 @@ func _build_previews(height: int, selectable: bool = false) -> void:
 	tone_preview.clear()
 	var previews := _row()
 	for name in ["Watching", "Pleased", "Disappointed"]:
+		var index := 0 if name == "Watching" else 1 if name == "Pleased" else -1
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		previews.add_child(col)
 		var t := _picture(null, Vector2(224,height))
-		col.add_child(t)
-		var index := 0 if name == "Watching" else 1 if name == "Pleased" else -1
 		if selectable:
+			previews.add_child(col)
+			col.add_child(t)
 			var caption: String = name + (" ✓" if look.slot_texture(index) != null else " (optional)" if index != 0 else " (main)")
 			button(("› " if index == slot else "")+caption,_set_slot.bind(index),col)
 		else:
-			col.add_child(label(name,16))
+			var card := button("",_select_review_slot.bind(index),previews)
+			card.tooltip_text = "Adjust " + name
+			card.custom_minimum_size = Vector2(224,height + 38)
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var edge := Color("#b5d898") if index == slot else Color("#59614b")
+			card.add_theme_stylebox_override("normal",_style(Color("#353f30") if index == slot else Color("#292d26"),edge,8,0))
+			card.add_theme_stylebox_override("hover",_style(Color("#3d4936"),Color("#b5d898"),8,0))
+			col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card.add_child(col)
+			col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			col.offset_left = 7
+			col.offset_right = -7
+			col.offset_top = 6
+			col.offset_bottom = -5
+			t.custom_minimum_size.x = 0
+			col.add_child(t)
+			var caption := label(("✓  " if index == slot else "") + name,16)
+			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			col.add_child(caption)
 		tone_preview.append(t)
 	_render_previews()
 
@@ -417,6 +445,7 @@ func load_photo(path: String) -> void:
 		var factor := 1400.0 / side
 		candidate.resize(maxi(1,roundi(candidate.get_width()*factor)), maxi(1,roundi(candidate.get_height()*factor)), Image.INTERPOLATE_LANCZOS)
 	photo = candidate
+	crop_from_review = state == "preview"
 	recrop_existing = false
 	zoom = DEFAULT_ZOOM
 	shift_x = 0.50
@@ -480,7 +509,7 @@ func show_crop() -> void:
 	crop_sliders.append(_slider(tools, "Left", "Right", 0.0, 1.0, shift_x, func(value): shift_x = value; _crop_update()))
 	crop_sliders.append(_slider(tools, "Up", "Down", 0.0, 1.0, shift_y, func(value): shift_y = value; _crop_update()))
 	var actions := _row()
-	button("Back", show_look, actions)
+	button("Back", _show_ink_preview if crop_from_review else show_look, actions)
 	button("Reset crop", _reset_crop, actions)
 	if ghost_watch != null:
 		button("Toggle Watching guide", func(): ghost_watch.visible = not ghost_watch.visible, actions)
@@ -511,6 +540,8 @@ func _crop_update() -> void:
 func _reset_gestures() -> void:
 	active_slider = null
 	slider_touch = -1
+	review_touch = -1
+	review_target = null
 	photo_touches.clear()
 	mouse_panning = false
 
@@ -549,6 +580,15 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventScreenTouch:
+		if event.index == review_touch:
+			if not event.pressed or event.canceled:
+				var target := review_target
+				review_touch = -1
+				review_target = null
+				get_viewport().set_input_as_handled()
+				if not event.canceled and is_instance_valid(target) and target.get_global_rect().has_point(event.position) and review_start.distance_to(event.position) < 16.0:
+					target.pressed.emit()
+			return
 		if not event.pressed or event.canceled:
 			if event.index == slider_touch:
 				_reset_gestures()
@@ -556,6 +596,17 @@ func _input(event: InputEvent) -> void:
 			elif photo_touches.erase(event.index):
 				get_viewport().set_input_as_handled()
 			return
+		if review_touch != -1:
+			get_viewport().set_input_as_handled()
+			return
+		if state == "preview" and slider_touch == -1:
+			for target in review_buttons:
+				if target.get_global_rect().has_point(event.position):
+					review_touch = event.index
+					review_target = target
+					review_start = event.position
+					get_viewport().set_input_as_handled()
+					return
 		if slider_touch == -1 and photo_touches.is_empty():
 			for slider in touch_sliders:
 				if is_instance_valid(slider) and slider.get_global_rect().has_point(event.position):
@@ -569,7 +620,11 @@ func _input(event: InputEvent) -> void:
 			photo_touches[event.index] = event.position
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		if event.index == slider_touch and is_instance_valid(active_slider):
+		if event.index == review_touch:
+			if review_start.distance_to(event.position) >= 16.0:
+				review_target = null
+			get_viewport().set_input_as_handled()
+		elif event.index == slider_touch and is_instance_valid(active_slider):
 			_adjust_slider(active_slider,event.position)
 			get_viewport().set_input_as_handled()
 		elif _can_crop() and photo_touches.has(event.index):
@@ -613,13 +668,32 @@ func _make_ink() -> void:
 	edits[slot] = {"ink":pending_ink,"source":photo,"fit":Vector3(zoom,shift_x,shift_y)}
 	_show_ink_preview()
 
+func _select_review_slot(which: int) -> void:
+	if slot == which:
+		return
+	slot = which
+	photo = null
+	recrop_existing = false
+	_show_ink_preview()
+
 func _show_ink_preview() -> void:
 	state = "preview"
-	_heading("Preview your inked golfer", "Check all three side by side. The Selfie sliders adjust only the "+_selected_name()+" slot.")
+	_heading("Preview your inked golfer", "Tap a portrait to adjust it. The green check saves all three together.")
 	_build_previews(146)
 	_add_tone()
 	var actions := _row()
-	button("Adjust crop", show_crop, actions)
+	if _has_source(slot):
+		button("Adjust crop", _adjust_saved_crop.bind(true), actions)
+	else:
+		button("Take selfie", _take, actions)
+		button("Import photo", _import, actions)
 	button("All photo slots", show_look, actions)
 	button("Cancel", _close, actions)
-	button("Save golfer", _save, actions)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(spacer)
+	var keep := button("✓  Keep all", _save, actions)
+	keep.custom_minimum_size.x = 138
+	keep.add_theme_stylebox_override("normal",_style(Color("#365632"),Color("#a6d58f"),7,9))
+	keep.add_theme_stylebox_override("hover",_style(Color("#456e3e"),Color("#c4eaa9"),7,9))
+	keep.add_theme_stylebox_override("pressed",_style(Color("#294527"),Color("#a6d58f"),7,9))
