@@ -144,6 +144,7 @@ func _ready() -> void:
 		"celebrate": _rich_tone(920, 0.55, 0.05, 0.6, 0.0),
 		"lip": _rich_tone(480, 0.08, 0.4, 0.25, 0.2), "putt_rest": _rich_tone(160, 0.13, 0.15, 0.45, 0.0)}
 	g.changed.connect(func():
+		score_graphic = null
 		camera_fx.cancel()
 		camera_fx.shot_view = (IllustratedShot if g.hole_index in IllustratedHoles else View).grow(-2.0)
 		heartbeat_green_chain = false
@@ -229,7 +230,8 @@ func _camera_available() -> bool:
 	return camera_fx.enabled and not heartbeat_suspended and not heartbeat_unfocused
 
 func _present_shot_result(outcome: StringName) -> void:
-	if outcome in [&"ace",&"eagle",&"birdie"]:
+	var birdie: bool = g.state in [Round.HOLED, Round.ROUND_DONE] and outcome in [&"holed", &"chip_in"] and g.strokes == int(g.hole()["par"]) - 1
+	if outcome in [&"ace", &"eagle"] or birdie:
 		var graphic := ScoreOn1 if outcome == &"ace" else ScoreEagle if outcome == &"eagle" else ScoreBirdie
 		score_graphic = graphic
 		score_graphic_start = clock
@@ -275,8 +277,8 @@ func _rich_tone(hz: float, duration: float, grit: float, body: float = 0.35, cli
 		var overtone := sin(TAU * hz * 2.07 * t) * body
 		var noise := rng.randf_range(-1.0, 1.0) * grit
 		var click_env := exp(-t * 90.0) if click > 0.0 else 0.0
-		var signal := (0.55 * fundamental + overtone + noise + click * click_env * rng.randf_range(-1.0, 1.0)) * env
-		data.encode_s16(i * 2, int(clampf(signal, -1.0, 1.0) * 30000.0))
+		var sample_value := (0.55 * fundamental + overtone + noise + click * click_env * rng.randf_range(-1.0, 1.0)) * env
+		data.encode_s16(i * 2, int(clampf(sample_value, -1.0, 1.0) * 30000.0))
 	wave.data = data
 	return wave
 
@@ -294,8 +296,8 @@ func _impact(hz: float, duration: float, thump: float = 0.6) -> AudioStreamWAV:
 		var env := smoothstep(0.0, 0.008, t) * pow(maxf(0.0, 1.0 - t / duration), 2.1)
 		var body := sin(TAU * hz * t * (1.0 - 0.4 * t)) * thump
 		var crack := exp(-t * 55.0) * rng.randf_range(-0.7, 0.7)
-		var signal := (body + crack) * env
-		data.encode_s16(i * 2, int(clampf(signal, -1.0, 1.0) * 28000.0))
+		var sample_value := (body + crack) * env
+		data.encode_s16(i * 2, int(clampf(sample_value, -1.0, 1.0) * 28000.0))
 	wave.data = data
 	return wave
 func _play(key: String) -> void:
@@ -735,13 +737,12 @@ func _draw_score_graphic() -> void:
 	draw_texture_rect(tex, Rect2(pos, base_size), false, Color(1,1,1,fade))
 
 func _draw() -> void:
-	_draw_score_graphic()
-
 	if g.hole_index in IllustratedHoles:
 		_draw_illustrated()
 		_draw_course()
 		if g.state in [Round.HOLED, Round.ROUND_DONE]:
 			_draw_score()
+		_draw_score_graphic()
 		return
 	text(Vector2(37,55),"TOUCH FAIRWAYS",28)
 	text(Vector2(326,54),"QUICK ROUND",13,Mint)
@@ -762,6 +763,7 @@ func _draw() -> void:
 	_draw_controls()
 	if g.state == Round.HOLED or g.state == Round.ROUND_DONE:
 		_draw_score()
+	_draw_score_graphic()
 
 func _draw_course() -> void:
 	var illustrated: bool = g.hole_index in IllustratedHoles
