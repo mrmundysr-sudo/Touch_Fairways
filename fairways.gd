@@ -6,6 +6,7 @@ const GolferButton := Rect2(236, 186, 72, 28)
 const ArcadeScores = preload("res://arcade_scores.gd")
 const WeatherInk = preload("res://weather_ink.gd")
 const ShotFx = preload("res://shot_fx.gd")
+const OnlineUI = preload("res://touchshare/online_ui.gd")
 const HemlockFork = preload("res://hemlock_fork.gd")
 const HemlockPlate = preload("res://art/hemlock-fork.png")
 const QuarryShelf = preload("res://quarry_shelf.gd")
@@ -21,7 +22,6 @@ const MirrorPlate = preload("res://art/mirror-pond.png")
 const MirrorCandidatePath := "res://art/optional/mirror-pond-compact.png"
 const PineBend = preload("res://pine_bend.gd")
 const PinePlate = preload("res://art/pine-bend.png")
-const GolferStrip = preload("res://art/golfer.png")
 const Screen := Vector2(960, 560)
 const ArtScale := Screen / PineBend.ART_SIZE
 const CourseArtwork := Rect2(561, 0, 1111, 941)
@@ -43,11 +43,6 @@ const ArcadeSave := Rect2(763, 391, 124, 46)
 const ArcadeExit := Rect2(555, 391, 125, 46)
 const ArcadeOrigin := Vector2(566, 229)
 const IllustratedSound := Rect2(225, 20, 81, 24)
-const SwingFrames := [
-	Rect2(95, 105, 410, 590), Rect2(610, 8, 290, 686),
-	Rect2(1180, 115, 425, 580), Rect2(1645, 56, 388, 640)
-]
-const FeetOffsets := [100.0, 127.0, 84.0, 275.0]
 const InkCourse = preload("res://ink_course.gd")
 const MapArt := Rect2(509,106,403,389)
 const Ink := Color("#141719")
@@ -68,6 +63,7 @@ var g = Round.new()
 var golfer_look := GolferLook.new()
 var golfer_setup := GolferSetup.new()
 var mirror_art: Texture2D = MirrorPlate
+var online
 var font: Font = ThemeDB.fallback_font
 var stage := Node2D.new()
 var painted_hole := -1
@@ -122,9 +118,11 @@ func _ready() -> void:
 		shot_fx.clear())
 	g.landscape_effect.connect(func(kind: StringName, at: Vector2): shot_fx.impact(kind, at, clock))
 	g.contact.connect(_shot_contact_feedback)
+	g.contact.connect(func():
+		if online != null: online.notify_contact())
 	g.event.connect(func(e):
 		_play("celebrate" if e == "cup" and g.shot_outcome in [&"ace", &"chip_in", &"eagle"] else e)
-		if e == "cup" and g.state == Round.ROUND_DONE:
+		if e == "cup" and g.state == Round.ROUND_DONE and (online == null or not online.has_match()):
 			_save_best())
 	var cfg := ConfigFile.new()
 	if cfg.load("user://fairways.cfg") == OK:
@@ -135,6 +133,9 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless" or "--weather-test" in OS.get_cmdline_user_args():
 		g.enable_weather(randi())
 	g.begin()
+	online = OnlineUI.new()
+	online.game = self
+	add_child(online)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
 			capture_path = arg.trim_prefix("--capture=")
@@ -155,12 +156,13 @@ func _process(dt: float) -> void:
 	var prior: int = g.state
 	g.step(minf(dt,0.05))
 	if prior in [Round.FLIGHT, Round.ROLL] and g.state in [Round.AIM, Round.HOLED, Round.ROUND_DONE]:
-		var outcome: StringName = g.get("shot_outcome") if "shot_outcome" in g else &"green" if g.surface(g.ball) == "Green" else &"fairway"
+		var outcome: StringName = g.shot_outcome
 		golfer_look.react(outcome)
 	golfer_look.step(dt)
 	_refresh_green_view()
 	if ambient_ink.tick(self, minf(dt, 0.05)) and not g.muted:
 		storm_audio.play()
+	if online != null: online.update(dt)
 	queue_redraw()
 	if capture_at > 0.0 and clock > capture_at:
 		capture_at = -1.0
@@ -235,6 +237,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and aim_pointer == -1:
 		_drag_aim(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
+		if online != null and online.view.visible: return
 		match event.keycode:
 			KEY_SPACE, KEY_ENTER: _swing_control()
 			KEY_C: g.cycle_club()
@@ -249,6 +252,7 @@ func aim_circle() -> Vector2:
 	return position.clamp(bounds.position, bounds.end)
 
 func _pointer_down(at: Vector2, pointer: int) -> void:
+	if online != null and online.input_blocked(at) and g.state not in [Round.ARMED, Round.METER, Round.STRIKE_READY]: return
 	if g.state == Round.AIM and at.distance_to(aim_circle()) <= AimGrabRadius:
 		aim_pointer = pointer
 		aim_grab_start = at
@@ -272,6 +276,7 @@ func _swing_control() -> void:
 	if g.state == Round.AIM:
 		golfer_look.reset_view()
 	aim_pointer = -2
+	if online != null and online.intercept_swing(): return
 	if g.state == Round.ROUND_DONE:
 		arcade_mode = ""
 		arcade_posted = false
@@ -287,7 +292,7 @@ func tap(point: Vector2) -> void:
 	# Swing arms the sequence. Once armed, a tap
 	# anywhere advances it before aim, club or Sound can consume that tap.
 	if g.state in [Round.ARMED, Round.METER, Round.STRIKE_READY]:
-		g.swing_button()
+		if online == null or online.can_shoot(): g.swing_button()
 		return
 	var illustrated: bool = g.hole_index in IllustratedHoles
 	var sound := IllustratedSound if illustrated else SoundButton.grow(5)
@@ -513,6 +518,11 @@ func _draw_course() -> void:
 	shot_fx.draw_impact(self, bounds)
 	if green_zoom > 1.0:
 		_draw_green_read(bounds)
+	if online != null:
+		var spot: Dictionary = online.other_spot()
+		if not spot.is_empty() and int(spot.count) > 0:
+			var other := world(spot.ball)
+			if bounds.grow(-6).has_point(other): draw_arc(other, 6, 0, TAU, 20, Color("#77c6e5"), 2.0, true)
 	var pin := world(g.cup())
 	draw_circle(pin+Vector2(0,1),4.2,Ink)
 	draw_line(pin,pin-Vector2(0,19),Paper,2,true)
