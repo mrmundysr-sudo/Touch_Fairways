@@ -37,3 +37,11 @@ Mirror Pond (hole 2) uses the approved illustration and traced polygons from
 the separate art handoff. The existing swing/putt controls and Pine Bend are
 unchanged. Run `godot --headless --path . -s tests/mirror_pond.gd` for terrain,
 aiming, and water-penalty checks.
+
+Copper Ridge (430-yard par 5) completes the illustrated round with its approved
+copper cliffs, creek, pool and three bunkers. The shared three-tap swing, wind,
+and two-tap putting are unchanged.
+
+Press **Swing** to arm. Then tap anywhere to start the meter, lock power,
+and strike. Putting uses two taps after arming. Before Swing, the course
+still sets the shot aim and other controls work as usual.

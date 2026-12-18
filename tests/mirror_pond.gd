@@ -23,6 +23,8 @@ func verify() -> void:
 	game.tap(game.world(target))
 	assert(r.aim.dot(target.normalized()) > 0.999)
 	game.tap(Vector2(234,455))
+	assert(r.state == Round.ARMED)
+	game.tap(game.world(target))
 	r.step(0.56 * Round.POWER_SWEEP)
 	game.tap(Vector2(234,455))
 	assert(r.state == Round.STRIKE_READY and r.strokes == 0 and r.ball == Vector2.ZERO)

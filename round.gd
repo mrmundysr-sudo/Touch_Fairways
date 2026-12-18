@@ -1,5 +1,6 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const CopperRidge = preload("res://copper_ridge.gd")
 const MirrorPond = preload("res://mirror_pond.gd")
 const PineBend = preload("res://pine_bend.gd")
 
@@ -14,7 +15,7 @@ const HOLES: Array[Dictionary] = [
 	{"name":"Mirror Pond","par":3,"tee":Vector2.ZERO,"cup":(MirrorPond.CUP - MirrorPond.TEE) / MirrorPond.PIXELS_PER_YARD,"wind":Vector2(-7,-2),
 	"route":[Vector3(8,101,26),Vector3(5,130,34),Vector3(9,166,27),Vector3(-18,220,28),Vector3(-11,292,27),Vector3(-11,310,26)],
 	"water":[Vector4(-3,202,52,35),Vector4(77,299,36,100)], "sand":[Vector4(42,141,10,16),Vector4(-24,111,10,10)]},
-	{"name":"Copper Ridge","par":5,"tee":Vector2(26,466),"cup":Vector2(-37,41),"wind":Vector2(9,3),
+	{"name":"Copper Ridge","par":5,"tee":Vector2.ZERO,"cup":(CopperRidge.CUP - CopperRidge.TEE) / CopperRidge.PIXELS_PER_YARD,"wind":Vector2(9,3),
 	"route":[Vector3(-36,27,23),Vector3(-39,94,32),Vector3(-20,176,25),Vector3(24,230,32),Vector3(47,308,32),Vector3(39,384,33),Vector3(26,474,28)],
 	"water":[Vector4(-53,311,32,60),Vector4(90,106,24,58)],"sand":[Vector4(10,165,12,17),Vector4(70,265,10,24),Vector4(-63,62,9,13)]}
 ]
@@ -24,7 +25,7 @@ const CLUBS: Array[Dictionary] = [
 	{"name":"Wedge","range":90.0,"lift":39.0,"roll":0.035},
 	{"name":"Putter","range":34.0,"lift":0.0,"roll":0.0}
 ]
-enum { AIM, METER, STRIKE_READY, FLIGHT, ROLL, HOLED, ROUND_DONE }
+enum { AIM, METER, STRIKE_READY, FLIGHT, ROLL, HOLED, ROUND_DONE, ARMED }
 const MAX_STROKES := 12
 const POWER_SWEEP := 0.93
 const RETURN_SWEEP := 0.72
@@ -33,6 +34,7 @@ const MISS_RANGE := 0.25
 const CONTACT_TIME := 0.39
 var pine_bend := PineBend.new()
 var mirror_pond := MirrorPond.new()
+var copper_ridge := CopperRidge.new()
 var hole_index := 0
 var state := AIM
 var ball := Vector2.ZERO
@@ -135,6 +137,8 @@ func surface(p: Vector2) -> String:
 		return pine_bend.surface(p)
 	if hole_index == 1:
 		return mirror_pond.surface(p)
+	if hole_index == 2:
+		return copper_ridge.surface(p)
 	if absf(p.x)>123.0 or p.y<13.0 or p.y>485.0:
 		return "Out of bounds"
 	for shape: Vector4 in hole()["water"]:
@@ -173,16 +177,21 @@ func contact_error() -> float:
 	return signf(offset) * clampf((absf(offset) - CONTACT_WINDOW) / (MISS_RANGE - CONTACT_WINDOW), 0.0, 1.0)
 
 func cancel_swing() -> void:
-	if state in [METER, STRIKE_READY]:
+	if state in [ARMED, METER, STRIKE_READY]:
 		state = AIM
 		message = "Swing cancelled. Aim and try again."
 
+func arm_swing() -> void:
+	if state == AIM:
+		state = ARMED
+		message = "Ready. Tap anywhere to start."
+
 func swing_button() -> void:
 	match state:
-		AIM:
+		AIM, ARMED:
 			meter_time = 0.0
 			state = METER
-			message = "Lock the roll distance." if club == 3 else "Farther left means more power."
+			message = "Tap anywhere to putt." if club == 3 else "Tap anywhere to lock power."
 		METER:
 			if club == 3:
 				launch(meter())
@@ -191,7 +200,7 @@ func swing_button() -> void:
 				power = maxf(0.055, locked_cursor)
 				meter_time = 0.0
 				state = STRIKE_READY
-				message = "Tap STRIKE at the white tick."
+				message = "Tap anywhere at the white tick."
 		STRIKE_READY:
 			launch(power, contact_error())
 		HOLED, ROUND_DONE:

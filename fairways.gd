@@ -1,8 +1,11 @@
 extends Node2D
 const Round = preload("res://round.gd")
+const CopperRidge = preload("res://copper_ridge.gd")
+const CopperPlate = preload("res://art/copper-ridge.png")
+const PortraitCourseMap := Rect2(402, 0, 481, 560)
+const IllustratedHoles := [0, 1, 2]
 const MirrorPond = preload("res://mirror_pond.gd")
 const MirrorPlate = preload("res://art/mirror-pond.png")
-const MirrorMap := Rect2(402, 0, 481, 560)
 const PineBend = preload("res://pine_bend.gd")
 const PinePlate = preload("res://art/pine-bend.png")
 const GolferStrip = preload("res://art/golfer.png")
@@ -132,29 +135,37 @@ func _input(event: InputEvent) -> void:
 		tap(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_SPACE, KEY_ENTER: g.swing_button()
+			KEY_SPACE, KEY_ENTER: _swing_control()
 			KEY_C: g.cycle_club()
 			KEY_LEFT: g.rotate_aim(-0.065)
 			KEY_RIGHT: g.rotate_aim(0.065)
 			KEY_ESCAPE:
 				g.cancel_swing()
 
+func _swing_control() -> void:
+	if g.state == Round.AIM:
+		g.arm_swing()
+	else:
+		g.swing_button()
+
 func tap(point: Vector2) -> void:
-	var illustrated: bool = g.hole_index < 2
+	# Swing arms the sequence. Once armed, a tap
+	# anywhere advances it before aim, club or Sound can consume that tap.
+	if g.state in [Round.ARMED, Round.METER, Round.STRIKE_READY]:
+		g.swing_button()
+		return
+	var illustrated: bool = g.hole_index in IllustratedHoles
 	var sound := IllustratedSound if illustrated else SoundButton.grow(5)
 	var swing := IllustratedSwing if illustrated else SwingButton
 	var club := IllustratedClub if illustrated else ClubButton
-	var meter := IllustratedMeter if illustrated else Meter
 	var map := map_bounds() if illustrated else Track
 	if sound.grow(2).has_point(point):
 		g.muted = not g.muted
 		_prefs()
 	elif swing.grow(2).has_point(point):
-		g.swing_button()
+		_swing_control()
 	elif club.has_point(point):
 		g.cycle_club()
-	elif g.state in [Round.METER, Round.STRIKE_READY] and meter.grow(9).has_point(point):
-		g.swing_button()
 	elif map.has_point(point):
 		g.set_aim(screen_to_world(point))
 
@@ -162,18 +173,22 @@ func world(p: Vector2) -> Vector2:
 	if g.hole_index == 0:
 		return PineBend.world_to_art(p) * ArtScale
 	if g.hole_index == 1:
-		return MirrorMap.position + MirrorPond.world_to_art(p) * MirrorMap.size / MirrorPond.SIZE
+		return PortraitCourseMap.position + MirrorPond.world_to_art(p) * PortraitCourseMap.size / MirrorPond.SIZE
+	if g.hole_index == 2:
+		return PortraitCourseMap.position + CopperRidge.world_to_art(p) * PortraitCourseMap.size / CopperRidge.SIZE
 	return WorldOrigin + p * Scale
 
 func screen_to_world(point: Vector2) -> Vector2:
 	if g.hole_index == 0:
 		return PineBend.art_to_world(point / ArtScale)
 	if g.hole_index == 1:
-		return MirrorPond.art_to_world((point - MirrorMap.position) * MirrorPond.SIZE / MirrorMap.size)
+		return MirrorPond.art_to_world((point - PortraitCourseMap.position) * MirrorPond.SIZE / PortraitCourseMap.size)
+	if g.hole_index == 2:
+		return CopperRidge.art_to_world((point - PortraitCourseMap.position) * CopperRidge.SIZE / PortraitCourseMap.size)
 	return (point - WorldOrigin) / Scale
 
 func map_bounds() -> Rect2:
-	return MirrorMap if g.hole_index == 1 else IllustratedMap
+	return PortraitCourseMap if g.hole_index in [1, 2] else IllustratedMap
 
 func text(where: Vector2, s: String, size: int, tint: Color = Paper) -> void:
 	draw_string(font,where,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,tint)
@@ -201,10 +216,12 @@ func ellipse(n: CanvasItem, at: Vector2, radius: Vector2, tint: Color, jitter: f
 	n.draw_colored_polygon(ring,tint)
 
 func _scenery() -> void:
-	if g.hole_index < 2:
+	if g.hole_index in IllustratedHoles:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
-		if g.hole_index == 1:
-			stage.draw_texture_rect(MirrorPlate, MirrorMap, false)
+		if g.hole_index == 2:
+			stage.draw_texture_rect(CopperPlate, PortraitCourseMap, false)
+		elif g.hole_index == 1:
+			stage.draw_texture_rect(MirrorPlate, PortraitCourseMap, false)
 		else:
 			stage.draw_texture_rect_region(PinePlate, IllustratedMap, CourseArtwork)
 		panel(stage, Rect2(5, 5, 315, 550), IllustratedInk, IllustratedEdge, 10)
@@ -240,10 +257,10 @@ func _scenery() -> void:
 				InkCourse.pine(stage, foot, height, rng.randf_range(-2, 2), rng.randf_range(0, 0.26))
 
 func _draw() -> void:
-	if g.hole_index < 2:
+	if g.hole_index in IllustratedHoles:
 		_draw_illustrated()
 		_draw_course()
-		if g.state == Round.HOLED:
+		if g.state in [Round.HOLED, Round.ROUND_DONE]:
 			_draw_score()
 		return
 	text(Vector2(37,55),"TOUCH FAIRWAYS",28)
@@ -267,7 +284,7 @@ func _draw() -> void:
 		_draw_score()
 
 func _draw_course() -> void:
-	var illustrated: bool = g.hole_index < 2
+	var illustrated: bool = g.hole_index in IllustratedHoles
 	var bounds := map_bounds() if illustrated else Track
 	var water: Array = [] if illustrated else g.hole()["water"]
 	if g.hole_index == 0:
@@ -280,6 +297,12 @@ func _draw_course() -> void:
 			var at := Vector2(363 + fposmod(i * 193.4, 445), 490 + i * 29)
 			var ripple := world(MirrorPond.art_to_world(at))
 			draw_line(ripple, ripple + Vector2(7 + 4 * sin(clock * 2 + i), 0),
+				Color(0.72, 0.89, 1.0, 0.10 + 0.08 * sin(clock * 1.4 + i)), 1.0, true)
+	if g.hole_index == 2:
+		for i in range(6):
+			var at := Vector2(180 + i * 10, 768 - i * 3)
+			var ripple := world(CopperRidge.art_to_world(at))
+			draw_line(ripple, ripple + Vector2(4 + sin(clock * 2 + i) * 2, 0),
 				Color(0.72, 0.89, 1.0, 0.10 + 0.08 * sin(clock * 1.4 + i)), 1.0, true)
 	for shape: Vector4 in water:
 		var center := world(Vector2(shape.x, shape.y))
@@ -377,9 +400,11 @@ func _draw_illustrated() -> void:
 	text(Vector2(32, 471), Round.CLUBS[g.club]["name"], 20, ivory)
 	var action := "SWING"
 	match g.state:
+		Round.ARMED: action = "TAP TO START"
 		Round.METER: action = "LOCK POWER"
 		Round.STRIKE_READY: action = "STRIKE"
 		Round.HOLED: action = "NEXT HOLE"
+		Round.ROUND_DONE: action = "PLAY AGAIN"
 		Round.FLIGHT, Round.ROLL: action = "IN PLAY"
 	panel(self, IllustratedSwing, Color("#eed9a4") if action != "IN PLAY" else edge, ivory)
 	var width := font.get_string_size(action, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
@@ -497,10 +522,11 @@ func _draw_controls() -> void:
 	panel(self,ClubButton,Pool,Color("#62675d"))
 	text(ClubButton.position+Vector2(14,20),"CLUB  /  TAP TO CHANGE",11,Mint)
 	text(ClubButton.position+Vector2(14,42),str(Round.CLUBS[g.club]["name"]),19)
-	var enabled: bool = g.state in [Round.AIM,Round.METER,Round.STRIKE_READY,Round.HOLED,Round.ROUND_DONE]
+	var enabled: bool = g.state in [Round.AIM,Round.ARMED,Round.METER,Round.STRIKE_READY,Round.HOLED,Round.ROUND_DONE]
 	panel(self,SwingButton,Yellow if enabled else Color("#355351"),Color("#92ae4f") if enabled else Color("#527468"))
 	var action := "SWING"
 	match g.state:
+		Round.ARMED: action = "TAP TO START"
 		Round.METER: action = "LOCK POWER"
 		Round.STRIKE_READY: action = "STRIKE"
 		Round.HOLED: action = "NEXT HOLE"
