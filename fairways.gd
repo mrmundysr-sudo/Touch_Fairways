@@ -30,6 +30,9 @@ const BunkerShot = preload("res://art/bunker-shot-view.png")
 const GreenShot = preload("res://art/green-shot-view.png")
 const MirrorPond = preload("res://mirror_pond.gd")
 const MirrorPlate = preload("res://art/mirror-pond.png")
+const ScoreEagle = preload("res://art/EAGLE.png")
+const ScoreBirdie = preload("res://art/BIRDIE.png")
+const ScoreOn1 = preload("res://art/ON1.png")
 const PineBend = preload("res://pine_bend.gd")
 const PinePlate = preload("res://art/pine-bend.png")
 const Screen := Vector2(960, 560)
@@ -79,6 +82,9 @@ var stage := Node2D.new()
 var painted_hole := -1
 var course_texture: ImageTexture
 var clock := 0.0
+var score_graphic: Texture2D
+var score_graphic_until := 0.0
+var score_graphic_start := 0.0
 var footsteps := AudioStreamPlayer.new()
 var storm_audio := AudioStreamPlayer.new()
 var ambient_ink := WeatherInk.new()
@@ -223,6 +229,11 @@ func _camera_available() -> bool:
 	return camera_fx.enabled and not heartbeat_suspended and not heartbeat_unfocused
 
 func _present_shot_result(outcome: StringName) -> void:
+	if outcome in [&"ace",&"eagle",&"birdie"]:
+		var graphic := ScoreOn1 if outcome == &"ace" else ScoreEagle if outcome == &"eagle" else ScoreBirdie
+		score_graphic = graphic
+		score_graphic_start = clock
+		score_graphic_until = clock + 1.8
 	if outcome in [&"ace",&"eagle"]:
 		if _camera_available():
 			camera_fx.result(&"celebration",outcome,0.27)
@@ -700,7 +711,30 @@ func _scenery() -> void:
 			if can_plant:
 				InkCourse.pine(stage, foot, height, rng.randf_range(-2, 2), rng.randf_range(0, 0.26))
 
+
+func _draw_score_graphic() -> void:
+	if score_graphic == null or clock >= score_graphic_until:
+		return
+	var elapsed := clock - score_graphic_start
+	var life := 1.8
+	var t := clampf(elapsed / life, 0.0, 1.0)
+	# Quick scale-up then settle, with a slight overshoot for 3D punch
+	var scale := 0.2
+	if t < 0.25:
+		scale = 0.2 + (1.15 - 0.2) * (t / 0.25)
+	elif t < 0.4:
+		scale = 1.15 - 0.15 * ((t - 0.25) / 0.15)
+	else:
+		scale = 1.0
+	var fade := 1.0 if t < 0.7 else (1.0 - (t - 0.7) / 0.3)
+	var tex := score_graphic
+	var base_size := Vector2(420, 140) * scale
+	var pos := (Screen - base_size) * 0.5 + Vector2(0, -20)
+	draw_texture_rect(tex, Rect2(pos, base_size), false, Color(1,1,1,fade))
+
 func _draw() -> void:
+	_draw_score_graphic()
+
 	if g.hole_index in IllustratedHoles:
 		_draw_illustrated()
 		_draw_course()
