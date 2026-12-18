@@ -7,7 +7,8 @@ const RECORD := 2
 const SECOND_TAP := 0.15
 const MAX_CUE := 7.0
 const WARMUP := 0.34
-const INTENSITY := 3.0
+const INTENSITY := 6.0
+const RIM_ALPHA_LIMIT := 0.96
 
 var enabled := true
 var vibrating := true
@@ -109,7 +110,7 @@ func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bo
 		player.stop()
 	var since := phase if phase < SECOND_TAP else phase - SECOND_TAP
 	var strength := 0.26 if armed else 0.18
-	pulse = 0.0 if after_contact else INTENSITY * strength * (1.0 if phase < SECOND_TAP else 0.67) * pow(maxf(0.0,1.0-since/0.16),1.8)
+	pulse = 0.0 if after_contact else minf(RIM_ALPHA_LIMIT,INTENSITY * strength) * (1.0 if phase < SECOND_TAP else 0.67) * pow(maxf(0.0,1.0-since/0.16),1.8)
 
 func _beat(which: int, armed: bool, sound_on: bool) -> void:
 	if sound_on and DisplayServer.get_name() != "headless":
@@ -118,7 +119,7 @@ func _beat(which: int, armed: bool, sound_on: bool) -> void:
 		player.play()
 	if not after_contact and vibrating:
 		var strength := 0.24 if armed else 0.18
-		tap_haptic.emit(13 if which == 0 else 10,INTENSITY * strength * (1.0 if which == 0 else 0.74))
+		tap_haptic.emit(13 if which == 0 else 10,clampf(INTENSITY * strength * (1.0 if which == 0 else 0.74),0.0,1.0))
 
 func paint(canvas: CanvasItem, bounds: Rect2) -> void:
 	if pulse <= 0.0:
