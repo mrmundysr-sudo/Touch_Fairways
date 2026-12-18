@@ -6,6 +6,7 @@ const AlderCrossing = preload("res://alder_crossing.gd")
 const CopperRidge = preload("res://copper_ridge.gd")
 const MirrorPond = preload("res://mirror_pond.gd")
 const PineBend = preload("res://pine_bend.gd")
+const GreenContours = preload("res://green_contours.gd")
 
 signal contact
 signal event(name: String)
@@ -68,9 +69,12 @@ var shot_start := Vector2.ZERO
 var landing := Vector2.ZERO
 var finish := Vector2.ZERO
 var roll_start := Vector2.ZERO
+var putt_lateral := Vector2.ZERO
+var putt_duration_scale := 1.0
 var carry_last := 0.0
 var best := 0
 var last_picked_up := false
+var round_picked_up := false
 var muted := false
 
 func hole() -> Dictionary:
@@ -98,6 +102,7 @@ func begin(index: int = 0) -> void:
 
 func new_round() -> void:
 	scores.clear()
+	round_picked_up = false
 	begin()
 
 func next_hole() -> void:
@@ -188,11 +193,40 @@ func aim_distance() -> float:
 		return aim_yards
 	return minf(distance(), club_range())
 
+func green_downhill(at: Vector2) -> Vector2:
+	return GreenContours.downhill(hole_index, at - cup())
+
+func putt_reach() -> float:
+	var multiplier := _green_putt_wet_factor()
+	if surface(ball) == "Green":
+		multiplier *= clampf(1.0 + green_downhill(ball).dot(aim) * 0.20, 0.74, 1.26)
+	return club_range() * multiplier
+
+func _green_putt_wet_factor() -> float:
+	# Older/testing stand-alone round modules have no weather service.
+	return clampf(float(call("wet_putt_factor")), 0.60, 1.0) if has_method("wet_putt_factor") else 1.0
+
+func _prepare_putt(reach: float) -> void:
+	putt_lateral = Vector2.ZERO
+	putt_duration_scale = 1.0
+	if club != 3:
+		return
+	putt_duration_scale = 1.0 + 0.8 * (1.0 - _green_putt_wet_factor())
+	if surface(ball) != "Green":
+		return
+	var down := green_downhill(ball).lerp(green_downhill(ball + aim * reach * 0.55), 0.45)
+	var side := Vector2(-aim.y, aim.x)
+	# Softer rolls spend relatively longer yielding to the cross slope.
+	# Strength diminishes with pace and cap prevents unnaturally sharp turns.
+	var bow := clampf(down.dot(side) * reach * lerpf(0.24, 0.047, power), -4.0, 4.0)
+	putt_lateral = side * bow
+	putt_duration_scale *= clampf(1.0 + down.dot(aim) * 0.12, 0.85, 1.16)
+
 func advice() -> float:
 	var yards := aim_distance()
 	var reach := maxf(1.0, club_range())
 	if club == 3:
-		return clampf(yards / reach, 0.055, 1.0)
+		return clampf(yards / maxf(1.0, putt_reach()), 0.055, 1.0)
 	# Recommend clean-contact distance along the aim line. Crosswind still
 	# moves the actual ball sideways; it does not move the player's target.
 	var projected_wind := wind().dot(aim)
@@ -260,8 +294,9 @@ func launch(level: float, miss: float = 0.0) -> void:
 		return
 	power = clampf(level,0.055,1.0)
 	strokes += 1
-	var reach := club_range() * power
 	var putt := club == 3
+	var reach := (putt_reach() if putt else club_range()) * power
+	_prepare_putt(reach)
 	var wind_drift := Vector2.ZERO if putt else wind() * (0.44 + 0.65 * power)
 	# World coordinates are screen-oriented (+Y down), so +90° is shot-right.
 	curve = Vector2.ZERO if putt else Vector2(-aim.y, aim.x) * reach * 0.27 * clampf(miss,-1.0,1.0)
@@ -301,9 +336,9 @@ func step(dt: float) -> void:
 			swing_time += dt
 			shot_time += dt
 			var old := ball
-			var u := minf(shot_time / (0.42 + 0.70*power),1.0)
+			var u := minf(shot_time / ((0.42 + 0.70*power) * putt_duration_scale),1.0)
 			var decel := 1.0-pow(1.0-u,2.0)
-			ball = roll_start.lerp(finish,decel)
+			ball = roll_start.lerp(finish,decel) + putt_lateral * pow(decel, 1.75)
 			if _penalty():
 				return
 			var closest := Geometry2D.get_closest_point_to_segment(cup(),old,ball)
@@ -335,6 +370,7 @@ func _recover(note: String) -> void:
 
 func _score(pickup: bool = false) -> void:
 	last_picked_up = pickup
+	round_picked_up = round_picked_up or pickup
 	scores.append(strokes)
 	message = "Stroke limit reached" if pickup else "In the cup!"
 	state = ROUND_DONE if hole_index == HOLES.size()-1 else HOLED

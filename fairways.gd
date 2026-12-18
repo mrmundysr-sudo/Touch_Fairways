@@ -3,6 +3,7 @@ const Round = preload("res://round.gd")
 const GolferLook = preload("res://avatar/look.gd")
 const GolferSetup = preload("res://avatar/setup.gd")
 const GolferButton := Rect2(236, 186, 72, 28)
+const ArcadeScores = preload("res://arcade_scores.gd")
 const HemlockFork = preload("res://hemlock_fork.gd")
 const HemlockPlate = preload("res://art/hemlock-fork.png")
 const QuarryShelf = preload("res://quarry_shelf.gd")
@@ -33,6 +34,12 @@ const IllustratedSwing := Rect2(165, 431, 144, 50)
 const IllustratedMeter := Rect2(20, 402, 283, 17)
 const AimGuide := Color("#f3b65c")
 const AimGrabRadius := 22.0
+const ArcadeEntry := Rect2(518, 438, 192, 48)
+const ArcadeBoardButton := Rect2(720, 438, 184, 48)
+const ArcadeBoardClose := Rect2(757, 438, 130, 46)
+const ArcadeSave := Rect2(763, 391, 124, 46)
+const ArcadeExit := Rect2(555, 391, 125, 46)
+const ArcadeOrigin := Vector2(566, 229)
 const IllustratedSound := Rect2(225, 20, 81, 24)
 const SwingFrames := [
 	Rect2(95, 105, 410, 590), Rect2(610, 8, 290, 686),
@@ -73,6 +80,14 @@ var aim_pointer := -2
 var aim_grab_start := Vector2.ZERO
 var aim_grab_offset := Vector2.ZERO
 var aim_dragging := false
+var green_zoom := 1.0
+var green_focus := Vector2.ZERO
+var arcade := ArcadeScores.new()
+var arcade_solo := true
+var arcade_mode := ""
+var arcade_posted := false
+var arcade_feedback := ""
+var arcade_letters := [0, 0, 0]
 
 func _ready() -> void:
 	golfer_setup.look = golfer_look
@@ -91,7 +106,9 @@ func _ready() -> void:
 	footsteps.volume_db = -9.0
 	sounds = {"strike": _tone(490,0.095,0.41), "land": _tone(153,0.100,0.28),
 		"water": _tone(96,0.24,0.32),"cup": _tone(783,0.45,0.11)}
-	g.changed.connect(func(): stage.queue_redraw())
+	g.changed.connect(func():
+		_refresh_green_view()
+		stage.queue_redraw())
 	g.contact.connect(func(): _play("strike"))
 	g.event.connect(func(e):
 		_play(e)
@@ -101,6 +118,7 @@ func _ready() -> void:
 	if cfg.load("user://fairways.cfg") == OK:
 		g.best = int(cfg.get_value("prefs","best_%d" % Round.HOLES.size(),0))
 		g.muted = bool(cfg.get_value("prefs","muted",false))
+	arcade.read()
 	g.begin()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture="):
@@ -125,6 +143,7 @@ func _process(dt: float) -> void:
 		var outcome: StringName = g.get("shot_outcome") if "shot_outcome" in g else &"green" if g.surface(g.ball) == "Green" else &"fairway"
 		golfer_look.react(outcome)
 	golfer_look.step(dt)
+	_refresh_green_view()
 	queue_redraw()
 	if capture_at > 0.0 and clock > capture_at:
 		capture_at = -1.0
@@ -227,12 +246,18 @@ func _swing_control() -> void:
 	if g.state == Round.AIM:
 		golfer_look.reset_view()
 	aim_pointer = -2
+	if g.state == Round.ROUND_DONE:
+		arcade_mode = ""
+		arcade_posted = false
+		arcade_feedback = ""
 	if g.state == Round.AIM:
 		g.arm_swing()
 	else:
 		g.swing_button()
 
 func tap(point: Vector2) -> void:
+	if g.state == Round.ROUND_DONE and _arcade_tap(point):
+		return
 	# Swing arms the sequence. Once armed, a tap
 	# anywhere advances it before aim, club or Sound can consume that tap.
 	if g.state in [Round.ARMED, Round.METER, Round.STRIKE_READY]:
@@ -253,7 +278,35 @@ func tap(point: Vector2) -> void:
 	elif club.has_point(point):
 		g.cycle_club()
 
+func _refresh_green_view() -> void:
+	var old_zoom := green_zoom
+	var old_focus := green_focus
+	var moving: bool = g.state in [Round.FLIGHT, Round.ROLL]
+	var settled: bool = g.state in [Round.AIM, Round.ARMED, Round.METER, Round.STRIKE_READY]
+	var lie: Vector2 = g.shot_start if moving else g.ball
+	if (settled or (moving and g.club == 3)) and g.surface(lie) == "Green":
+		var map := map_bounds()
+		var pin := _base_world(g.cup())
+		var player := _base_world(lie)
+		var span := (player - pin).abs()
+		green_zoom = clampf(minf(map.size.x / (span.x + 76.0), map.size.y / (span.y + 76.0)), 1.35, 3.0)
+		var edge := map.size / (2.0 * green_zoom)
+		green_focus = pin.lerp(player, 0.5).clamp(map.position + edge, map.end - edge)
+	else:
+		green_zoom = 1.0
+		green_focus = Vector2.ZERO
+	if not is_equal_approx(old_zoom, green_zoom) or not old_focus.is_equal_approx(green_focus):
+		stage.queue_redraw()
+
 func world(p: Vector2) -> Vector2:
+	var pos := _base_world(p)
+	return map_bounds().get_center() + (pos - green_focus) * green_zoom if green_zoom > 1.0 else pos
+
+func screen_to_world(point: Vector2) -> Vector2:
+	var pos := green_focus + (point - map_bounds().get_center()) / green_zoom if green_zoom > 1.0 else point
+	return _base_screen_to_world(pos)
+
+func _base_world(p: Vector2) -> Vector2:
 	if g.hole_index == 0:
 		return PineBend.world_to_art(p) * ArtScale
 	if g.hole_index == 1:
@@ -268,7 +321,7 @@ func world(p: Vector2) -> Vector2:
 		return PortraitCourseMap.position + HemlockFork.world_to_art(p) * PortraitCourseMap.size / HemlockFork.SIZE
 	return WorldOrigin + p * Scale
 
-func screen_to_world(point: Vector2) -> Vector2:
+func _base_screen_to_world(point: Vector2) -> Vector2:
 	if g.hole_index == 0:
 		return PineBend.art_to_world(point / ArtScale)
 	if g.hole_index == 1:
@@ -311,21 +364,31 @@ func ellipse(n: CanvasItem, at: Vector2, radius: Vector2, tint: Color, jitter: f
 		ring.append(at+Vector2(cos(a),sin(a))*radius*warp)
 	n.draw_colored_polygon(ring,tint)
 
+func _draw_course_plate(plate: Texture2D, source: Rect2) -> void:
+	var map := map_bounds()
+	if green_zoom <= 1.0:
+		stage.draw_texture_rect_region(plate, map, source)
+		return
+	var view := Rect2(green_focus - map.size / (2.0 * green_zoom), map.size / green_zoom)
+	var crop := Rect2(source.position + (view.position - map.position) * source.size / map.size,
+		view.size * source.size / map.size)
+	stage.draw_texture_rect_region(plate, map, crop)
+
 func _scenery() -> void:
 	if g.hole_index in IllustratedHoles:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
 		if g.hole_index == 5:
-			stage.draw_texture_rect(HemlockPlate, PortraitCourseMap, false)
+			_draw_course_plate(HemlockPlate, Rect2(Vector2.ZERO, HemlockPlate.get_size()))
 		elif g.hole_index == 4:
-			stage.draw_texture_rect(QuarryPlate, PortraitCourseMap, false)
+			_draw_course_plate(QuarryPlate, Rect2(Vector2.ZERO, QuarryPlate.get_size()))
 		elif g.hole_index == 3:
-			stage.draw_texture_rect(AlderPlate, PortraitCourseMap, false)
+			_draw_course_plate(AlderPlate, Rect2(Vector2.ZERO, AlderPlate.get_size()))
 		elif g.hole_index == 2:
-			stage.draw_texture_rect(CopperPlate, PortraitCourseMap, false)
+			_draw_course_plate(CopperPlate, Rect2(Vector2.ZERO, CopperPlate.get_size()))
 		elif g.hole_index == 1:
-			stage.draw_texture_rect(mirror_art, PortraitCourseMap, false)
+			_draw_course_plate(mirror_art, Rect2(Vector2.ZERO, mirror_art.get_size()))
 		else:
-			stage.draw_texture_rect_region(PinePlate, IllustratedMap, CourseArtwork)
+			_draw_course_plate(PinePlate, CourseArtwork)
 		panel(stage, Rect2(5, 5, 315, 550), IllustratedInk, IllustratedEdge, 10)
 		panel(stage, IllustratedShot, IllustratedInk, IllustratedEdge, 4)
 		stage.draw_texture_rect_region(PinePlate, IllustratedShot.grow(-2), ShotArtwork)
@@ -391,19 +454,25 @@ func _draw_course() -> void:
 	var water: Array = [] if illustrated else g.hole()["water"]
 	if g.hole_index == 0:
 		for i in range(12):
-			var at := Vector2(1367 + sin(i * 3.13 + 0.4) * 70, 360 + i * 13) * ArtScale
+			var at := world(PineBend.art_to_world(Vector2(1367 + sin(i * 3.13 + 0.4) * 70, 360 + i * 13)))
+			if not bounds.grow(-12).has_point(at):
+				continue
 			draw_line(at, at + Vector2(8 + 3 * sin(clock * 2 + i), 0),
 				Color(0.72, 0.89, 1.0, 0.09 + 0.08 * sin(clock * 1.4 + i)), 1.0, true)
 	if g.hole_index == 1:
 		for i in range(16):
 			var at := Vector2(363 + fposmod(i * 193.4, 445), 490 + i * 29)
 			var ripple := world(MirrorPond.art_to_world(at))
+			if not bounds.grow(-12).has_point(ripple):
+				continue
 			draw_line(ripple, ripple + Vector2(7 + 4 * sin(clock * 2 + i), 0),
 				Color(0.72, 0.89, 1.0, 0.10 + 0.08 * sin(clock * 1.4 + i)), 1.0, true)
 	if g.hole_index == 2:
 		for i in range(6):
 			var at := Vector2(180 + i * 10, 768 - i * 3)
 			var ripple := world(CopperRidge.art_to_world(at))
+			if not bounds.grow(-12).has_point(ripple):
+				continue
 			draw_line(ripple, ripple + Vector2(4 + sin(clock * 2 + i) * 2, 0),
 				Color(0.72, 0.89, 1.0, 0.10 + 0.08 * sin(clock * 1.4 + i)), 1.0, true)
 	for shape: Vector4 in water:
@@ -414,6 +483,8 @@ func _draw_course() -> void:
 			var ripple := center + Vector2(sin(i * 2.45) * 0.48, cos(i * 1.31) * 0.77) * radii
 			draw_line(ripple, ripple + Vector2(4 + sin(phase) * 3, 0),
 				Color(0.67, 0.85, 1.0, 0.14 + 0.13 * sin(phase)), 1.0, true)
+	if green_zoom > 1.0:
+		_draw_green_read(bounds)
 	var pin := world(g.cup())
 	draw_circle(pin+Vector2(0,1),4.2,Ink)
 	draw_line(pin,pin-Vector2(0,19),Paper,2,true)
@@ -435,7 +506,7 @@ func _draw_course() -> void:
 			var p := world(g.shot_start.lerp(g.ball,float(i)/17))
 			if bounds.grow(-8).has_point(p):
 				draw_circle(p,1.5,Color(1,1,0.84,0.30))
-	if g.state != Round.HOLED and g.state != Round.ROUND_DONE:
+	if g.state != Round.HOLED and g.state != Round.ROUND_DONE and bounds.grow(-3).has_point(ground):
 		draw_circle(ground+Vector2(1.4,1.8),4.4,Color(0.02,0.07,0.05,.63))
 		var lift: float = minf(34,g.height*0.84)
 		draw_circle(ground-Vector2(0,lift),5.2 if lift>0 else 4.2,Paper)
@@ -444,6 +515,30 @@ func _draw_course() -> void:
 		return
 	text(Vector2(519,518),"⦿  ball    ·    ▲  pin",13,Light)
 	right(Vector2(909,518),("PUTTING" if g.club == 3 else "STROKE PLAY"),13,Light)
+
+func _draw_green_read(bounds: Rect2) -> void:
+	var shade := Color(0.10, 0.19, 0.12, 0.49)
+	var thin := Color(0.94, 0.91, 0.72, 0.55)
+	for row in range(1, 10):
+		for column in range(1, 9):
+			var pos := bounds.position + Vector2(column * bounds.size.x / 9.0, row * bounds.size.y / 10.0)
+			var at := screen_to_world(pos)
+			if g.surface(at) != "Green" or at.distance_to(g.ball) < 3.0 or at.distance_to(g.cup()) < 3.0:
+				continue
+			var slope: Vector2 = g.green_downhill(at)
+			var tip := pos + (world(at + 2.5 * slope) - pos).limit_length(17.0)
+			if tip.distance_to(pos) < 4.0:
+				continue
+			var along := pos.direction_to(tip)
+			var wing := Vector2(-along.y, along.x) * 3.0
+			var base := tip - along * 5.0
+			draw_line(pos, tip, shade, 2.6, true)
+			draw_line(pos, tip, thin, 1.1, true)
+			draw_line(base + wing, tip, shade, 1.7, true)
+			draw_line(base - wing, tip, shade, 1.7, true)
+	var badge := Rect2(bounds.position + Vector2(12, bounds.size.y - 52), Vector2(190, 38))
+	panel(self, badge, Color(0.10, 0.11, 0.09, 0.88), IllustratedEdge, 6)
+	text(badge.position + Vector2(10, 23), "GREEN READ   ·   %d ft" % roundi(g.distance() * 3.0), 13, Mint)
 
 func _draw_illustrated() -> void:
 	var dark := IllustratedInk
@@ -660,3 +755,99 @@ func _draw_score() -> void:
 		total_par += h["par"]
 	var delta := total-total_par
 	text(Vector2(542,400),"TOTAL   %d   ·   %s" % [total,"EVEN" if delta == 0 else ("%+d" % delta)],20,Mint)
+	if g.state == Round.ROUND_DONE and arcade_solo:
+		_draw_arcade()
+
+func _arcade_key() -> String:
+	var names := PackedStringArray()
+	for index in range(g.scores.size()):
+		names.append(str(Round.HOLES[index].name).to_snake_case())
+	return "%d_%s" % [names.size(), "_".join(names)]
+
+func _arcade_score() -> Vector2i:
+	var sum := Vector2i.ZERO
+	for index in range(g.scores.size()):
+		sum += Vector2i(g.scores[index], Round.HOLES[index].par)
+	return sum
+
+func _arcade_eligible() -> bool:
+	return arcade_solo and not arcade_posted and not g.round_picked_up and not g.last_picked_up \
+		and g.scores.size() == Round.HOLES.size() and arcade.qualifies(_arcade_key(), _arcade_score().x)
+
+func _letter_rect(column: int, row: int) -> Rect2:
+	return Rect2(ArcadeOrigin + Vector2(100 * column, 44 * row), Vector2(72, 41))
+
+func _arcade_tap(at: Vector2) -> bool:
+	if not arcade_solo:
+		return false
+	if arcade_mode == "board":
+		if ArcadeBoardClose.has_point(at):
+			arcade_mode = ""
+		return not IllustratedSwing.has_point(at)
+	if arcade_mode == "initials":
+		if ArcadeExit.has_point(at):
+			arcade_mode = ""
+		elif ArcadeSave.has_point(at) and _arcade_eligible():
+			var initials := ""
+			for i in arcade_letters:
+				initials += String.chr(65 + i)
+			var score := _arcade_score()
+			if arcade.post(_arcade_key(), initials, score.x, score.y) == OK:
+				arcade_posted = true
+				arcade_mode = "board"
+				arcade_feedback = ""
+			else:
+				arcade_feedback = "Couldn't save. Try again."
+		else:
+			for column in 3:
+				for row in [0, 2]:
+					if _letter_rect(column, row).has_point(at):
+						arcade_letters[column] = posmod(arcade_letters[column] + (1 if row == 0 else -1), 26)
+		return not IllustratedSwing.has_point(at)
+	if ArcadeEntry.has_point(at) and _arcade_eligible():
+		arcade_mode = "initials"
+		arcade_letters = [0, 0, 0]
+		arcade_feedback = ""
+		return true
+	if ArcadeBoardButton.has_point(at):
+		arcade_mode = "board"
+		return true
+	return false
+
+func _arcade_button(rect: Rect2, caption: String) -> void:
+	panel(self, rect, Color("#282c27"), IllustratedEdge, 8)
+	var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	text(Vector2(rect.get_center().x - width * 0.5, rect.get_center().y + 5.0), caption, 14, IllustratedPaper)
+
+func _draw_arcade() -> void:
+	if arcade_mode == "":
+		if _arcade_eligible():
+			_arcade_button(ArcadeEntry, "POST INITIALS")
+		_arcade_button(ArcadeBoardButton, "HIGH SCORES")
+		return
+	panel(self, Rect2(518, 116, 386, 386), Color("#1b1e20"), Mint, 18)
+	if arcade_mode == "initials":
+		text(Vector2(545, 158), "ENTER INITIALS", 24, IllustratedPaper)
+		text(Vector2(545, 192), "%d strokes · PAR %d" % [_arcade_score().x, _arcade_score().y], 17, Mint)
+		for column in 3:
+			_arcade_button(_letter_rect(column, 0), "+")
+			_arcade_button(_letter_rect(column, 1), String.chr(65 + arcade_letters[column]))
+			_arcade_button(_letter_rect(column, 2), "−")
+		_arcade_button(ArcadeExit, "NOT NOW")
+		_arcade_button(ArcadeSave, "SAVE SCORE")
+		if not arcade_feedback.is_empty():
+			text(Vector2(545, 474), arcade_feedback, 14, IllustratedPaper)
+		return
+	text(Vector2(545, 158), "ARCADE HIGH SCORES", 24, IllustratedPaper)
+	text(Vector2(545, 190), "%d HOLES   ·   INITIALS   /   STROKES   /   TO PAR" % g.scores.size(), 12, Mint)
+	var rows := arcade.rows(_arcade_key())
+	if rows.is_empty():
+		text(Vector2(545, 230), "No scores posted for this round yet.", 15, IllustratedPaper)
+	for rank in rows.size():
+		var row: Dictionary = rows[rank]
+		var y := 218.0 + 21.0 * rank
+		text(Vector2(545, y), "%02d   %s" % [rank+1, row.initials], 15, Paper)
+		right(Vector2(782, y), str(row.strokes), 15, Paper)
+		var delta: int = row.strokes - row.par
+		right(Vector2(881, y), "EVEN" if delta == 0 else "%+d" % delta, 15, Mint)
+	_arcade_button(ArcadeBoardClose, "CLOSE")

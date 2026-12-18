@@ -56,7 +56,7 @@ func verify() -> void:
 	r.ball = r.cup() + Vector2(0,8)
 	r.club = 3
 	r.set_aim(r.ball + Vector2(0,-5))
-	assert(is_equal_approx(r.advice(), 5.0 / r.club_range()))
+	assert(is_equal_approx(r.advice(), 5.0 / r.putt_reach()))
 	var target_power: float = r.advice()
 	r.launch(target_power)
 	assert(is_equal_approx(r.finish.distance_to(r.shot_start),5.0))

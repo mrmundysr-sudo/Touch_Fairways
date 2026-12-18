@@ -1,0 +1,9 @@
+# Green close-ups and arcade scoreboards
+
+The course map crops the original texture at settlement on a green. The same affine transform and inverse apply to flags, ball, aim, drag and overlays. The window includes the ball and cup, clamps to the original course image, keeps its origin during a putt, and returns to the full map for non-putter flight. Arrows and putt motion share the local downhill field in `green_contours.gd`. The ball drifts progressively downhill, with more fractional break on a soft putt; projected slope changes how far a putt rolls. Copper Ridge has a short, steeper shelf above the cup. Wind does not affect putts. `Round.wet_putt_factor()` can supply a normalized weather multiplier; the putt then rolls more slowly and over a shorter distance.
+
+At the end of an eligible solo round, choose **Post Initials**, use +/− over each letter, then **Save Score**. Use **High Scores** to see the ten best scores for that specific set of holes. Lower total strokes win and prior players win ties at the cutoff. A round with a stroke-limit pickup cannot post a score. An online match sets `game.arcade_solo = false` and does not access the board. **Play Again** returns to the first tee, leaving the board in local storage.
+
+The score table is `user://fairways-arcade.cfg` and is separate from the existing `fairways.cfg`. Changes replace the file atomically. No remote storage, new permission or change to the Android application identity is needed. Uninstalling or clearing app storage still deletes local scores.
+
+Run `godot --headless --path . -s tests/green_arcade.gd` to exercise live aim/putt dispatch on six zoomed greens, slope/pace, writing and reopening a score, separate tables, and Play Again. A desktop save/reopen test does not establish Samsung in-place installation behavior.
