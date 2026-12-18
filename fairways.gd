@@ -790,10 +790,11 @@ func _draw_course() -> void:
 	elif g.state == Round.FLIGHT or g.state == Round.ROLL:
 		shot_fx.trail(self, bounds)
 	if g.state != Round.HOLED and g.state != Round.ROUND_DONE and bounds.grow(-3).has_point(ground):
-		draw_circle(ground+Vector2(1.4,1.8),4.4,Color(0.02,0.07,0.05,.63))
+		draw_circle(ground+Vector2(0.7,0.9),2.1,Color(0.02,0.07,0.05,.55))
 		var lift: float = minf(34,g.height*0.84)
-		draw_circle(ground-Vector2(0,lift),5.2 if lift>0 else 4.2,Paper)
-		draw_circle(ground-Vector2(0,lift)-Vector2(1,1),1.5,Color.WHITE)
+		var radius: float = 2.4 if lift > 0 else 2.0
+		draw_circle(ground-Vector2(0,lift),radius,Paper)
+		draw_circle(ground-Vector2(0,lift)-Vector2(0.5,0.5),0.6,Color(1.0,1.0,1.0,0.85))
 	if illustrated:
 		return
 	text(Vector2(519,518),"⦿  ball    ·    ▲  pin",13,Light)
