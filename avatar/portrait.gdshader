@@ -60,7 +60,7 @@ float cheek_feather(vec2 uv, vec2 f, float hard_mask) {
 	vec2 d = face_bounds.zw * vec2(0.047,0.038);
 	float near_edge = (opening_at(uv+vec2(d.x,0.0))+opening_at(uv-vec2(d.x,0.0))+
 		opening_at(uv+vec2(0.0,d.y))+opening_at(uv-vec2(0.0,d.y)))*0.25;
-	return mix(hard_mask,hard_mask*smoothstep(0.37,0.995,near_edge),lower);
+	return mix(hard_mask,hard_mask*smoothstep(0.22,0.85,near_edge),lower*0.55);
 }
 void fragment() {
 	// A rigid shift across the face and cap, eased out only into the background

@@ -728,8 +728,10 @@ func _draw_score_graphic() -> void:
 		scale = 1.0
 	var fade := 1.0 if t < 0.7 else (1.0 - (t - 0.7) / 0.3)
 	var tex := score_graphic
-	var base_size := Vector2(420, 140) * scale
-	var pos := (Screen - base_size) * 0.5 + Vector2(0, -20)
+	var base_size := Vector2(380, 128) * scale
+	# Center on the right course plate (IllustratedMap starts around x=320)
+	var course_center := IllustratedMap.position + IllustratedMap.size * 0.5
+	var pos := course_center - base_size * 0.5
 	draw_texture_rect(tex, Rect2(pos, base_size), false, Color(1,1,1,fade))
 
 func _draw() -> void:
