@@ -68,3 +68,5 @@ The optional heartbeat starts before the first shot on Gale Bluff only, independ
 
 ### Camera Effects
 Use **Golfer → Test Camera** to preview the flash and shutter without taking a shot. **Golfer → Camera Effects** turns both off. Sound can be muted independently. A credible ace or eagle line, or any shot tracking very close to the cup, gets an immediate contact flash and shutter based on its predicted ground path. That cue does not predict the final score. A confirmed ace or eagle plays the cup rattle before the brighter flash and reaction. A confirmed lip-out or a ball resting within about six inches of the playable cup boundary gets a softer cue and a disappointed reaction. The capture radius and trajectory are unchanged. Regressions: `tests/camera_effects.gd`.
+
+Test Camera also reports the last shot’s contact-cue status as a local diagnostic. A foreground resume or screen touch restores live effects after an app interruption; an online turn lock stops new input but does not silence an already accepted shot.

@@ -59,10 +59,12 @@ func cancel() -> void:
 	player.stop()
 	queue_redraw()
 
-func contact(opportunity: StringName, sound_on: bool) -> void:
+func contact(opportunity: StringName, sound_on: bool) -> bool:
 	cancel()
 	if enabled and opportunity != &"" and since_flash >= MIN_DARK:
 		_flash(opportunity,sound_on)
+		return true
+	return false
 
 func preview(shot_rect: Rect2, sound_on: bool) -> bool:
 	if not enabled or since_flash < MIN_DARK or not shot_rect.has_area():

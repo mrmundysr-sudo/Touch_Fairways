@@ -88,6 +88,7 @@ var shot_fx := ShotFx.new()
 var heartbeat := Heart.new()
 var camera_fx := CameraFX.new()
 var camera_layer := CanvasLayer.new()
+var last_camera_contact := ""
 var rim_tick_at := -100.0
 var heartbeat_suspended := false
 var heartbeat_unfocused := false
@@ -281,21 +282,27 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_PAUSED:
 			_quiet_camera()
 			heartbeat_suspended = true
-			heartbeat.stop()
+			heartbeat.reset()
 		NOTIFICATION_APPLICATION_RESUMED:
-			heartbeat_suspended = false
+			_live_window_active()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
 			_quiet_camera()
 			heartbeat_unfocused = true
-			heartbeat.stop()
+			heartbeat.reset()
 		NOTIFICATION_APPLICATION_FOCUS_IN:
-			heartbeat_unfocused = false
+			_live_window_active()
 		NOTIFICATION_PAUSED:
 			_quiet_camera()
 			heartbeat.stop()
 		NOTIFICATION_EXIT_TREE:
 			camera_fx.cancel()
 			heartbeat.stop()
+
+func _live_window_active() -> void:
+	# Mobile window and application notifications can arrive separately.
+	# Foreground resume or an actual screen touch clears both old flags.
+	heartbeat_suspended = false
+	heartbeat_unfocused = false
 
 func _set_feedback(heartbeat_on: bool, vibration_on: bool) -> void:
 	heartbeat.enabled = heartbeat_on
@@ -306,7 +313,8 @@ func _set_feedback(heartbeat_on: bool, vibration_on: bool) -> void:
 
 func _preview_camera_fx(bounds: Rect2) -> void:
 	if camera_fx.preview(bounds,not g.muted):
-		golfer_setup._error("Flash only: turn Sound on for the shutter." if g.muted else "Test flash and shutter.")
+		var note := "Flash only: turn Sound on for the shutter." if g.muted else "Test flash and shutter."
+		golfer_setup._error(note + ((" Last shot: " + last_camera_contact + ".") if not last_camera_contact.is_empty() else ""))
 
 func _set_camera_fx(enabled: bool) -> void:
 	camera_fx.enabled = enabled
@@ -334,8 +342,11 @@ func _heartbeat_reason() -> int:
 	return 0
 
 func _tick_heartbeat(dt: float) -> void:
-	if heartbeat_suspended or heartbeat_unfocused or golfer_setup.visible \
-		or (online != null and (online.view.visible or not online.can_shoot())):
+	# The relay rejects new shots immediately after contact. The already
+	# accepted shot remains ours until it settles; do not cut its effects.
+	var waiting_online: bool = online != null and (online.view.visible or \
+		(not heartbeat.after_contact and not online.can_shoot()))
+	if heartbeat_suspended or heartbeat_unfocused or golfer_setup.visible or waiting_online:
 		heartbeat.reset()
 		return
 	var reason := 0
@@ -351,7 +362,11 @@ func _tick_heartbeat(dt: float) -> void:
 
 func _shot_contact_feedback() -> void:
 	rim_tick_at = -100.0
-	camera_fx.contact(g.camera_opportunity() if _camera_available() else &"",not g.muted)
+	var opportunity: StringName = g.camera_opportunity()
+	var camera_ready := _camera_available()
+	var flashed := camera_fx.contact(opportunity if camera_ready else &"",not g.muted)
+	last_camera_contact = "flash sent" if flashed else ("camera off" if not camera_fx.enabled else \
+		("game not in foreground" if not camera_ready else ("outside the cue range" if opportunity == &"" else "flash cooldown")))
 	var had_heartbeat := heartbeat.contact()
 	match g.shot_contact:
 		&"pure":
@@ -380,6 +395,9 @@ func _prefs() -> void:
 	cfg.save("user://fairways.cfg")
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and not event.canceled \
+		and Rect2(Vector2.ZERO,Screen).has_point(event.position):
+		_live_window_active()
 	if golfer_setup.visible:
 		return
 	if event is InputEventScreenTouch:
