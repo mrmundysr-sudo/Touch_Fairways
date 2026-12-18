@@ -5,9 +5,8 @@ signal tap_haptic(length_ms: int, strength: float)
 const GALE := 1
 const RECORD := 2
 const SECOND_TAP := 0.15
-const MAX_CUE := 7.0
 const WARMUP := 0.34
-const INTENSITY := 6.0
+const INTENSITY := 12.0
 const RIM_ALPHA_LIMIT := 0.96
 
 var enabled := true
@@ -18,7 +17,6 @@ var pulse := 0.0
 var player := AudioStreamPlayer.new()
 var clips: Array[AudioStreamWAV] = []
 var phase := 0.0
-var age := 0.0
 var dwell := 0.0
 var key := ""
 var spent := false
@@ -55,7 +53,6 @@ func stop() -> void:
 	pulse = 0.0
 	phase = 0.0
 	dwell = 0.0
-	age = 0.0
 
 func contact() -> bool:
 	if active_reason == 0:
@@ -88,7 +85,6 @@ func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bo
 			return
 		active_reason = reason
 		spent = true
-		age = 0.0
 		phase = 0.0
 		_beat(0,armed,sound_on)
 	if not after_contact and active_reason != reason:
@@ -102,10 +98,6 @@ func tick(dt: float, context_key: String, reason: int, armed: bool, sound_on: bo
 		next = fmod(next,period)
 		_beat(0,armed,sound_on and (not after_contact or linger_allowed))
 	phase = next
-	age += dt
-	if age > MAX_CUE and not after_contact:
-		stop()
-		return
 	if not sound_on:
 		player.stop()
 	var since := phase if phase < SECOND_TAP else phase - SECOND_TAP
@@ -119,7 +111,7 @@ func _beat(which: int, armed: bool, sound_on: bool) -> void:
 		player.play()
 	if not after_contact and vibrating:
 		var strength := 0.24 if armed else 0.18
-		tap_haptic.emit(13 if which == 0 else 10,clampf(INTENSITY * strength * (1.0 if which == 0 else 0.74),0.0,1.0))
+		tap_haptic.emit(26 if which == 0 else 20,clampf(INTENSITY * strength * (1.0 if which == 0 else 0.74),0.0,1.0))
 
 func paint(canvas: CanvasItem, bounds: Rect2) -> void:
 	if pulse <= 0.0:
@@ -127,4 +119,4 @@ func paint(canvas: CanvasItem, bounds: Rect2) -> void:
 	var rim := Color("#ffd798")
 	for i in 3:
 		var opacity := pulse * (1.0 - float(i) * 0.23)
-		canvas.draw_rect(bounds.grow(float(i) * 1.35),Color(rim,opacity),false,1.15,true)
+		canvas.draw_rect(bounds.grow(float(i) * 2.70),Color(rim,opacity),false,2.30,true)

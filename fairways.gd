@@ -381,8 +381,9 @@ func _swing_control() -> void:
 		golfer_look.reset_view()
 	aim_pointer = -2
 	if _swing_active():
-		heartbeat.stop()
 		g.cancel_swing()
+		# Returning to Aim keeps the same qualifying target, including its beat phase.
+		_tick_heartbeat(0.0)
 		return
 	if online != null and online.intercept_swing(): return
 	if g.state == Round.ROUND_DONE:
