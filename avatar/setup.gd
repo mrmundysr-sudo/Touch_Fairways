@@ -197,7 +197,7 @@ func show_look() -> void:
 	button("Classic portrait", _select_style.bind("classic"), choices)
 	button("Deep-tone portrait", _select_style.bind("deep"), choices)
 	button("Use premade face", _premade, choices)
-	_build_previews(143)
+	_build_previews(108)
 	_add_tone()
 	var controls := _row()
 	button("Take selfie", _take, controls)
@@ -234,12 +234,41 @@ func _render_previews() -> void:
 			look.preview(tone_preview[i], [0,1,-1][i], ink_texture)
 
 func _add_tone() -> void:
-	var row := _row()
-	row.add_child(label("Skin tone",16))
-	_slider(row, "Deeper", "Lighter", -0.42, 0.38, look.shade, func(value):
+	var skin := _row()
+	var skin_label := label("Golfer skin",16)
+	skin_label.custom_minimum_size.x = 91
+	skin.add_child(skin_label)
+	_slider(skin, "Darker", "Lighter", -0.58, 0.54, look.shade, func(value):
 		look.shade = value
-		look.refresh()
+		look.apply_colours()
 		_render_previews())
+	_slider(skin, "Cooler", "Warmer", -1.0, 1.0, look.skin_warmth, func(value):
+		look.skin_warmth = value
+		look.apply_colours()
+		_render_previews())
+	if pending_ink != null or (look.custom and look.face_photo != null):
+		var face := _row()
+		var face_label := label("Selfie",16)
+		face_label.custom_minimum_size.x = 91
+		face.add_child(face_label)
+		_slider(face, "Darker", "Lighter", -0.64, 0.70, look.face_light, func(value):
+			look.face_light = value
+			look.apply_colours()
+			_render_previews())
+		_slider(face, "Cooler", "Warmer", -1.0, 1.0, look.face_warmth, func(value):
+			look.face_warmth = value
+			look.apply_colours()
+			_render_previews())
+		button("Match selfie to skin", _auto_match, face)
+
+func _auto_match() -> void:
+	look.match_face_to_skin()
+	look.apply_colours()
+	if state == "preview":
+		_show_ink_preview()
+	else:
+		show_look()
+	_error("Matched. Fine-tune the selfie and golfer separately.")
 
 func _slider(row: HBoxContainer, left: String, right: String, low: float, high: float, val: float, update: Callable) -> HSlider:
 	row.add_child(label(left,14))
@@ -465,13 +494,16 @@ func _make_ink() -> void:
 	if photo == null:
 		return
 	last_crop = InkImage.crop(photo,zoom,shift_x,shift_y)
-	look.shade = InkImage.suggested_tone(last_crop)
-	look.refresh()
 	pending_ink = InkImage.render(last_crop)
 	ink_texture = ImageTexture.create_from_image(pending_ink)
+	look.face_pivot = look.sample_skin(pending_ink,false)
+	look.match_face_to_skin()
+	_show_ink_preview()
+
+func _show_ink_preview() -> void:
 	state = "preview"
-	_heading("Preview your inked golfer", "Check the same face in all three expressions. Adjust the suggested skin tone if needed.")
-	_build_previews(180)
+	_heading("Preview your inked golfer", "Check your three expressions. Adjust the selfie and golfer’s skin separately.")
+	_build_previews(146)
 	_add_tone()
 	var actions := _row()
 	button("Adjust crop", show_crop, actions)

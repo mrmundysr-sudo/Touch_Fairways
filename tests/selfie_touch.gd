@@ -91,7 +91,7 @@ func run() -> void:
 	var target := box.position+Vector2(box.size.x-8,box.size.y*0.5)
 	touch(0,target,true)
 	touch(0,target,false)
-	assert(game.golfer_look.shade > 0.34, "tone slider also needs Android touch")
+	assert(game.golfer_look.shade > 0.49, "tone slider also needs Android touch")
 	setup._save()
 	assert(FileAccess.file_exists("user://fairways-face-%s.png" % game.golfer_look.gender))
 	assert(not setup.visible and game.g.state == game.Round.AIM and game.g.strokes == 0)

@@ -48,3 +48,6 @@ for test in golfer weather_feedback green_arcade touch_share_round; do
 done
 ```
 The last test creates a temporary two-player match on the live Touch Share relay and requires network access.
+
+### Selfie color matching
+Golfer setup has separate **Golfer skin** and **Selfie** brightness and warmth sliders. The golfer controls affect the illustrated skin in both the close-up and full-body poses, leaving clothing and scenery alone. **Match selfie to skin** uses the saved photo’s cheek/forehead colors and the current illustrated neck tone as a starting point. It resets only the selfie’s color adjustments. Existing local portraits also get an initial match on upgrade, so players need not retake them. Color changes and the portrait are stored only on the device.
