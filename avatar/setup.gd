@@ -164,9 +164,16 @@ func _select_golfer(which: String) -> void:
 	show_look()
 
 func _select_style(style: String) -> void:
+	if look.preset == style:
+		return
 	look.preset = style
 	look.refresh()
-	_render_previews()
+	if pending_ink != null or (look.custom and look.face_photo != null):
+		# The selected skin preset is the starting palette. Any manual selfie
+		# brightness and warmth remain offsets rather than replacing that base.
+		look.match_face_to_skin(false)
+		look.apply_colours()
+	show_look()
 
 func _premade() -> void:
 	pending_ink = null
@@ -194,8 +201,8 @@ func show_look() -> void:
 	var choices := _row()
 	button(("✓  " if look.gender == "male" else "") + "Male golfer", _select_golfer.bind("male"), choices)
 	button(("✓  " if look.gender == "female" else "") + "Female golfer", _select_golfer.bind("female"), choices)
-	button("Classic portrait", _select_style.bind("classic"), choices)
-	button("Deep-tone portrait", _select_style.bind("deep"), choices)
+	button(("✓  " if look.preset == "classic" else "") + "Classic portrait", _select_style.bind("classic"), choices)
+	button(("✓  " if look.preset == "deep" else "") + "Deep-tone portrait", _select_style.bind("deep"), choices)
 	button("Use premade face", _premade, choices)
 	_build_previews(108)
 	_add_tone()

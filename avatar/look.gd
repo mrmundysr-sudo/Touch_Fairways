@@ -91,10 +91,11 @@ func apply_colours() -> void:
 	mat_body.set_shader_parameter("warmth",skin_warmth)
 	_update_face(mat_face, portraits, face_photo if custom else null, expression)
 
-func match_face_to_skin() -> void:
+func match_face_to_skin(reset_fine_tuning: bool = true) -> void:
 	face_target = _temperature(_tone(base_neck,shade),skin_warmth)
-	face_light = 0.0
-	face_warmth = 0.0
+	if reset_fine_tuning:
+		face_light = 0.0
+		face_warmth = 0.0
 
 static func _tone(c: Vector3, amount: float) -> Vector3:
 	return c*(1.0+amount) if amount < 0.0 else c+(Vector3.ONE-c)*amount

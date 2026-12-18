@@ -67,6 +67,16 @@ func verify() -> void:
 	assert(look.custom and is_equal_approx(look.face_light,fl) and is_equal_approx(look.face_warmth,fw))
 	assert(look.shade < -0.18 and look.skin_warmth > 0.43)
 	setup.open()
+	var classic_neck: Vector3 = look.base_neck
+	setup._select_style("deep")
+	var deep_target: Vector3 = look.face_target
+	assert(look.preset == "deep" and look.base_neck.x < classic_neck.x - 0.08)
+	assert(deep_target.x < target.x - 0.16)
+	assert(is_equal_approx(look.face_light,fl) and is_equal_approx(look.face_warmth,fw))
+	for view in setup.tone_preview:
+		assert(view.material.get_shader_parameter("face_target") == deep_target)
+	setup._select_style("classic")
+	assert(look.face_target.x > deep_target.x + 0.08 and is_equal_approx(look.face_light,fl))
 	setup._auto_match()
 	assert(look.face_light == 0.0 and look.face_warmth == 0.0 and look.face_target != target)
 	assert(look.shade < -0.18 and look.skin_warmth > 0.43)
@@ -75,5 +85,5 @@ func verify() -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[0]) == OK)
 	game.free()
-	print("Existing dim selfie auto-matched; all four touch controls, independent shader grades and saved settings passed.")
+	print("Existing dim selfie auto-matched; both presets, all four touch controls and saved settings passed.")
 	quit()
