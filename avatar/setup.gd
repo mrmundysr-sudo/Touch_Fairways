@@ -1,6 +1,10 @@
 extends CanvasLayer
 signal mirror_changed(compact: bool)
 const InkImage = preload("res://avatar/ink.gd")
+const CropMaterial = preload("res://avatar/crop_preview.gdshader")
+const DEFAULT_ZOOM := 1.0
+const MIN_ZOOM := 0.72
+const MAX_ZOOM := 4.0
 const CropGuide = preload("res://art/avatars/example-0.webp")
 const InkGuide = preload("res://art/avatars/example-1.webp")
 const ResultGuide = preload("res://art/avatars/example-2.webp")
@@ -12,12 +16,21 @@ var last_crop: Image
 var pending_ink: Image
 var ink_texture: Texture2D
 var crop_preview: TextureRect
+var crop_mat: ShaderMaterial
+var crop_guides: Control
+var source_texture: Texture2D
+var touch_sliders: Array[HSlider] = []
+var slider_touch := -1
+var active_slider: HSlider
+var crop_sliders: Array[HSlider] = []
+var photo_touches := {}
+var mouse_panning := false
 var tone_preview: Array[TextureRect] = []
 var flash: Label
 var state := "look"
 var media
 var temp_photo_allowed := false
-var zoom := 1.25
+var zoom := DEFAULT_ZOOM
 var shift_x := 0.5
 var shift_y := 0.5
 var initial_golfer := "male"
@@ -85,6 +98,9 @@ func _row(parent: Control = content) -> HBoxContainer:
 	return r
 
 func _heading(title: String, explain: String) -> void:
+	_reset_gestures()
+	touch_sliders.clear()
+	crop_sliders.clear()
 	for child in content.get_children():
 		content.remove_child(child)
 		child.queue_free()
@@ -115,6 +131,10 @@ func _close() -> void:
 	_dismiss()
 
 func _dismiss() -> void:
+	_reset_gestures()
+	if is_instance_valid(crop_preview):
+		crop_preview.texture = null
+	source_texture = null
 	photo = null
 	last_crop = null
 	pending_ink = null
@@ -221,7 +241,7 @@ func _add_tone() -> void:
 		look.refresh()
 		_render_previews())
 
-func _slider(row: HBoxContainer, left: String, right: String, low: float, high: float, val: float, update: Callable) -> void:
+func _slider(row: HBoxContainer, left: String, right: String, low: float, high: float, val: float, update: Callable) -> HSlider:
 	row.add_child(label(left,14))
 	var s := HSlider.new()
 	s.min_value = low
@@ -229,10 +249,12 @@ func _slider(row: HBoxContainer, left: String, right: String, low: float, high: 
 	s.step = (high-low)/100.0
 	s.value = val
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.custom_minimum_size = Vector2(78,30)
+	s.custom_minimum_size = Vector2(78,42)
+	touch_sliders.append(s)
 	s.value_changed.connect(update)
 	row.add_child(s)
 	row.add_child(label(right,14))
+	return s
 
 func _picture(texture: Texture2D, extent: Vector2) -> TextureRect:
 	var t := TextureRect.new()
@@ -283,7 +305,7 @@ func load_photo(path: String) -> void:
 		var factor := 1400.0 / side
 		candidate.resize(maxi(1,roundi(candidate.get_width()*factor)), maxi(1,roundi(candidate.get_height()*factor)), Image.INTERPOLATE_LANCZOS)
 	photo = candidate
-	zoom = 1.25
+	zoom = DEFAULT_ZOOM
 	shift_x = 0.50
 	shift_y = 0.50
 	show_crop()
@@ -296,20 +318,34 @@ func show_crop() -> void:
 	left.custom_minimum_size.x = 255
 	row.add_child(left)
 	crop_preview = _picture(null,Vector2(226,226))
+	crop_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	crop_preview.stretch_mode = TextureRect.STRETCH_SCALE
+	crop_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	crop_mat = ShaderMaterial.new()
+	crop_mat.shader = CropMaterial
+	crop_preview.material = crop_mat
+	source_texture = ImageTexture.create_from_image(photo)
+	crop_preview.texture = source_texture
 	left.add_child(crop_preview)
-	crop_preview.draw.connect(_guides)
-	left.add_child(label("Brush hair away from eyes and brows.",13))
+	crop_guides = Control.new()
+	crop_guides.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	crop_guides.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crop_preview.add_child(crop_guides)
+	crop_guides.draw.connect(_guides)
+	left.add_child(label("Drag to position · Pinch to zoom",14))
+	left.add_child(label("Brush hair away from eyes and brows.",12))
 	for i in range(3):
 		var col := VBoxContainer.new()
 		row.add_child(col)
 		col.add_child(_picture([CropGuide, ResultGuide, InkGuide][i], Vector2(176,175)))
 		col.add_child(label(["Framing example","Example result","Ink treatment"][i],15))
 	var tools := _row()
-	_slider(tools, "Zoom", "+", 1.0, 4.0, zoom, func(value): zoom = value; _crop_update())
-	_slider(tools, "Left", "Right", 0.0, 1.0, shift_x, func(value): shift_x = value; _crop_update())
-	_slider(tools, "Up", "Down", 0.0, 1.0, shift_y, func(value): shift_y = value; _crop_update())
+	crop_sliders.append(_slider(tools, "Zoom −", "+", MIN_ZOOM, MAX_ZOOM, zoom, func(value): _zoom_at(value, Vector2(0.5,0.5), Vector2(0.5,0.5))))
+	crop_sliders.append(_slider(tools, "Left", "Right", 0.0, 1.0, shift_x, func(value): shift_x = value; _crop_update()))
+	crop_sliders.append(_slider(tools, "Up", "Down", 0.0, 1.0, shift_y, func(value): shift_y = value; _crop_update()))
 	var actions := _row()
 	button("Back", show_look, actions)
+	button("Reset crop", _reset_crop, actions)
 	button("Preview all three expressions", _make_ink, actions)
 	_crop_update()
 
@@ -317,21 +353,118 @@ func _guides() -> void:
 	var edge := minf(crop_preview.size.x,crop_preview.size.y)
 	var ar := Rect2((crop_preview.size - Vector2(edge,edge))*0.5,Vector2(edge,edge))
 	var tint := Color("#dfe99cdc")
-	crop_preview.draw_rect(ar.grow(-2),tint,false,1.5)
+	crop_guides.draw_rect(ar.grow(-2),tint,false,1.5)
 	for x in [0.34,0.66]:
-		crop_preview.draw_circle(ar.position + ar.size * Vector2(x,0.37),4.0,tint,false,1.4,true)
-	crop_preview.draw_line(ar.position + ar.size * Vector2(0.30,0.91),ar.position + ar.size * Vector2(0.70,0.91),tint,1.4,true)
+		crop_guides.draw_circle(ar.position + ar.size * Vector2(x,0.37),4.0,tint,false,1.4,true)
+	crop_guides.draw_line(ar.position + ar.size * Vector2(0.30,0.91),ar.position + ar.size * Vector2(0.70,0.91),tint,1.4,true)
 
 func _crop_update() -> void:
+	if photo == null or not is_instance_valid(crop_preview):
+		return
+	var dimensions := Vector2(photo.get_size())
+	var r := InkImage.region(dimensions,zoom,Vector2(shift_x,shift_y))
+	crop_mat.set_shader_parameter("crop_uv", Vector4(r.position.x / dimensions.x, r.position.y / dimensions.y, r.size.x / dimensions.x, r.size.y / dimensions.y))
+	if crop_sliders.size() == 3:
+		crop_sliders[0].set_value_no_signal(zoom)
+		crop_sliders[1].set_value_no_signal(shift_x)
+		crop_sliders[2].set_value_no_signal(shift_y)
+	crop_guides.queue_redraw()
+
+func _reset_gestures() -> void:
+	active_slider = null
+	slider_touch = -1
+	photo_touches.clear()
+	mouse_panning = false
+
+func _reset_crop() -> void:
+	zoom = DEFAULT_ZOOM
+	shift_x = 0.50
+	shift_y = 0.50
+	_crop_update()
+
+func _zoom_at(next_zoom: float, old_anchor: Vector2, new_anchor: Vector2) -> void:
+	var dimensions := Vector2(photo.get_size())
+	var before := InkImage.region(dimensions,zoom,Vector2(shift_x,shift_y))
+	var anchor := before.position + before.size * old_anchor
+	zoom = clampf(next_zoom, MIN_ZOOM, MAX_ZOOM)
+	var square := InkImage.side(dimensions,zoom)
+	var crop_center := anchor + (Vector2(0.5,0.5) - new_anchor) * square
+	var normalized := InkImage.alignment(dimensions,square,crop_center)
+	shift_x = normalized.x
+	shift_y = normalized.y
+	_crop_update()
+
+func _pan_photo(delta: Vector2) -> void:
+	var extent := crop_preview.get_global_rect().size
+	_zoom_at(zoom, Vector2(0.5,0.5), Vector2(0.5,0.5) + delta / extent)
+
+func _can_crop() -> bool:
+	return state == "crop" and photo != null and is_instance_valid(crop_preview)
+
+func _adjust_slider(s: HSlider, touch_position: Vector2) -> void:
+	var bounds := s.get_global_rect()
+	var thumb := 7.0
+	var fraction := clampf((touch_position.x - bounds.position.x - thumb) / maxf(1.0,bounds.size.x - thumb * 2.0),0.0,1.0)
+	s.value = lerpf(s.min_value,s.max_value,fraction)
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventScreenTouch:
+		if not event.pressed or event.canceled:
+			if event.index == slider_touch:
+				_reset_gestures()
+				get_viewport().set_input_as_handled()
+			elif photo_touches.erase(event.index):
+				get_viewport().set_input_as_handled()
+			return
+		if slider_touch == -1 and photo_touches.is_empty():
+			for slider in touch_sliders:
+				if is_instance_valid(slider) and slider.get_global_rect().has_point(event.position):
+					active_slider = slider
+					slider_touch = event.index
+					slider.grab_focus()
+					_adjust_slider(slider,event.position)
+					get_viewport().set_input_as_handled()
+					return
+		if slider_touch == -1 and photo_touches.size() < 2 and _can_crop() and crop_preview.get_global_rect().has_point(event.position):
+			photo_touches[event.index] = event.position
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		if event.index == slider_touch and is_instance_valid(active_slider):
+			_adjust_slider(active_slider,event.position)
+			get_viewport().set_input_as_handled()
+		elif _can_crop() and photo_touches.has(event.index):
+			var previous: Vector2 = photo_touches[event.index]
+			photo_touches[event.index] = event.position
+			if photo_touches.size() == 1:
+				_pan_photo(event.position - previous)
+			else:
+				var keys: Array = photo_touches.keys()
+				var other: Vector2 = photo_touches[keys[1] if keys[0] == event.index else keys[0]]
+				var bounds := crop_preview.get_global_rect()
+				var before_center := ((previous + other) * 0.5 - bounds.position) / bounds.size
+				var after_center: Vector2 = ((event.position + other) * 0.5 - bounds.position) / bounds.size
+				var ratio: float = maxf(12.0,event.position.distance_to(other)) / maxf(12.0,previous.distance_to(other))
+				_zoom_at(zoom * ratio,before_center,after_center)
+			get_viewport().set_input_as_handled()
+	elif _can_crop() and event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		var bounds := crop_preview.get_global_rect()
+		if event.button_index == MOUSE_BUTTON_LEFT and (mouse_panning or bounds.has_point(event.position)):
+			mouse_panning = event.pressed and bounds.has_point(event.position)
+			get_viewport().set_input_as_handled()
+		elif event.pressed and bounds.has_point(event.position) and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var anchor: Vector2 = (event.position - bounds.position) / bounds.size
+			_zoom_at(zoom * (1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12),anchor,anchor)
+			get_viewport().set_input_as_handled()
+	elif _can_crop() and event is InputEventMouseMotion and mouse_panning and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_pan_photo(event.relative)
+		get_viewport().set_input_as_handled()
+
+func _make_ink() -> void:
 	if photo == null:
 		return
 	last_crop = InkImage.crop(photo,zoom,shift_x,shift_y)
-	crop_preview.texture = ImageTexture.create_from_image(last_crop)
-	crop_preview.queue_redraw()
-
-func _make_ink() -> void:
-	if last_crop == null:
-		return
 	look.shade = InkImage.suggested_tone(last_crop)
 	look.refresh()
 	pending_ink = InkImage.render(last_crop)

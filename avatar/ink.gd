@@ -1,11 +1,33 @@
 extends RefCounted
 const SIZE := 320
 
+static func side(dimensions: Vector2, zoom: float) -> float:
+	return minf(dimensions.x, dimensions.y) / clampf(zoom, 0.72, 4.0)
+
+static func travel(dimensions: Vector2, square_side: float) -> Vector2:
+	# A little padding lets the player adjust even on a square image at 1×.
+	return ((dimensions - Vector2.ONE * square_side) * 0.5 + Vector2.ONE * square_side * 0.15).max(Vector2.ONE * square_side * 0.15)
+
+static func center(dimensions: Vector2, square_side: float, alignment: Vector2) -> Vector2:
+	return dimensions * 0.5 + (alignment - Vector2.ONE * 0.5) * travel(dimensions, square_side) * 2.0
+
+static func alignment(dimensions: Vector2, square_side: float, source_center: Vector2) -> Vector2:
+	return ((source_center - dimensions * 0.5) / (travel(dimensions, square_side) * 2.0) + Vector2.ONE * 0.5).clamp(Vector2.ZERO, Vector2.ONE)
+
+static func region(dimensions: Vector2, zoom: float, fraction: Vector2) -> Rect2:
+	var width := side(dimensions, zoom)
+	var extent := Vector2.ONE * width
+	return Rect2(center(dimensions, width, fraction) - extent * 0.5, extent)
+
 static func crop(photo: Image, zoom: float, x: float, y: float) -> Image:
-	var side := maxi(1, roundi(mini(photo.get_width(), photo.get_height()) / maxf(0.5,zoom)))
-	side = mini(side, mini(photo.get_width(), photo.get_height()))
-	var pos := Vector2i(roundi((photo.get_width() - side) * x), roundi((photo.get_height() - side) * y))
-	var part := photo.get_region(Rect2i(pos, Vector2i(side, side)))
+	var window := Rect2i(region(Vector2(photo.get_size()),zoom,Vector2(x,y)))
+	var overlap := window.intersection(Rect2i(Vector2i.ZERO, photo.get_size()))
+	var part := Image.create_empty(window.size.x, window.size.y, false, Image.FORMAT_RGBA8)
+	part.fill(Color("#242621"))
+	if overlap.has_area():
+		var fragment := photo.get_region(overlap)
+		fragment.convert(Image.FORMAT_RGBA8)
+		part.blit_rect(fragment, Rect2i(Vector2i.ZERO, fragment.get_size()), overlap.position - window.position)
 	part.resize(SIZE, SIZE, Image.INTERPOLATE_LANCZOS)
 	return part
 
