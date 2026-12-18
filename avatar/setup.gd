@@ -1,5 +1,4 @@
 extends CanvasLayer
-signal mirror_changed(compact: bool)
 signal camera_changed(camera_on: bool)
 signal camera_preview_requested(bounds: Rect2)
 signal feedback_changed(heartbeat_on: bool, vibration_on: bool)
@@ -51,7 +50,6 @@ var initial_golfer := "male"
 var initial_shade := 0.0
 var initial_preset := "classic"
 var initial_custom := false
-var mirror_compact := false
 var heartbeat_on := true
 var vibration_on := true
 var camera_on := true
@@ -287,7 +285,6 @@ func show_look() -> void:
 	button("Cancel", _close, controls)
 	button("Save golfer", _save, controls)
 	var art_row := _row()
-	button("Mirror Pond art: " + ("Compact" if mirror_compact else "Original"), _toggle_art, art_row)
 	button("Heartbeat Effects: " + ("On" if heartbeat_on else "Off"), func():
 		heartbeat_on = not heartbeat_on
 		feedback_changed.emit(heartbeat_on,vibration_on)
@@ -308,11 +305,6 @@ func show_look() -> void:
 	review_buttons.append_array([camera_toggle,camera_test])
 	for control: Button in art_row.get_children():
 		control.add_theme_font_size_override("font_size",14)
-
-func _toggle_art() -> void:
-	mirror_compact = not mirror_compact
-	mirror_changed.emit(mirror_compact)
-	show_look()
 
 func _build_previews(height: int, selectable: bool = false) -> void:
 	tone_preview.clear()
