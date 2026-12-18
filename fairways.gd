@@ -351,7 +351,7 @@ func _tick_heartbeat(dt: float) -> void:
 
 func _shot_contact_feedback() -> void:
 	rim_tick_at = -100.0
-	camera_fx.contact(_camera_available() and g.camera_opportunity(),not g.muted)
+	camera_fx.contact(g.camera_opportunity() if _camera_available() else &"",not g.muted)
 	var had_heartbeat := heartbeat.contact()
 	match g.shot_contact:
 		&"pure":

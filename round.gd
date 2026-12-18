@@ -592,28 +592,36 @@ func step(dt: float) -> void:
 
 ## Presentation forecast only: sample the predicted ground path, not the aim line.
 ## A flash is an opportunity, never a promise that the cup will take the ball.
-func camera_opportunity() -> bool:
-	if state not in [FLIGHT,ROLL] or (strokes != 1 and strokes > int(hole()["par"])-2):
-		return false
+func camera_opportunity() -> StringName:
+	if state not in [FLIGHT,ROLL]:
+		return &""
+	var high_score_chance := strokes == 1 or strokes <= int(hole()["par"])-2
+	var nearest := INF
 	if shot_club == 3:
 		var prev := shot_start
-		for i in range(1,9):
-			var u := float(i)/8.0
+		for i in range(1,13):
+			var u := float(i)/12.0
 			var p := shot_start.lerp(finish,u) + putt_lateral * pow(u,1.75)
 			if surface(p) in ["Water","Out of bounds"]:
-				return false
-			if Geometry2D.get_closest_point_to_segment(cup(),prev,p).distance_to(cup()) <= 4.5:
-				return true
+				break
+			nearest = minf(nearest,Geometry2D.get_closest_point_to_segment(cup(),prev,p).distance_to(cup()))
 			prev = p
-		return false
+		if high_score_chance and nearest <= 4.5:
+			return &"chance"
+		return &"close_chance" if nearest <= 3.1 else &""
 	if _tree_u <= 1.0 or surface(landing) not in ["Green","Fairway"]:
-		return false
+		return &""
 	var ground_end := landing.lerp(finish,roll_factor(surface(landing))*wet_roll_factor())
-	for i in range(1,5):
-		var p := landing.lerp(ground_end,float(i)/4.0)
+	var prev := landing
+	for i in range(1,7):
+		var p := landing.lerp(ground_end,float(i)/6.0)
 		if surface(p) in ["Water","Out of bounds"]:
-			return false
-	return Geometry2D.get_closest_point_to_segment(cup(),landing,ground_end).distance_to(cup()) <= 8.0
+			break
+		nearest = minf(nearest,Geometry2D.get_closest_point_to_segment(cup(),prev,p).distance_to(cup()))
+		prev = p
+	if high_score_chance and nearest <= 8.0:
+		return &"chance"
+	return &"close_chance" if nearest <= 2.5 else &""
 
 func camera_near_miss() -> StringName:
 	if state != AIM or shot_penalty or shot_outcome in [&"pickup",&"water",&"out_of_bounds"]:

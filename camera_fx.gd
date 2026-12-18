@@ -59,10 +59,10 @@ func cancel() -> void:
 	player.stop()
 	queue_redraw()
 
-func contact(opportunity: bool, sound_on: bool) -> void:
+func contact(opportunity: StringName, sound_on: bool) -> void:
 	cancel()
-	if enabled and opportunity and since_flash >= MIN_DARK:
-		_flash(&"chance",sound_on)
+	if enabled and opportunity != &"" and since_flash >= MIN_DARK:
+		_flash(opportunity,sound_on)
 
 func preview(shot_rect: Rect2, sound_on: bool) -> bool:
 	if not enabled or since_flash < MIN_DARK or not shot_rect.has_area():
@@ -98,7 +98,7 @@ func tick(dt: float, sound_on: bool) -> void:
 			react_now.emit(outcome)
 
 func _flash(kind: StringName, sound_on: bool) -> void:
-	peak = 0.74 if kind in [&"celebration",&"preview"] else 0.30 if kind == &"near_miss" else 0.50
+	peak = 0.74 if kind in [&"celebration",&"preview"] else 0.30 if kind == &"near_miss" else 0.42 if kind == &"close_chance" else 0.50
 	remaining = DURATION
 	since_flash = 0.0
 	flashed.emit(kind)
