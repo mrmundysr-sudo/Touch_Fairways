@@ -15,6 +15,7 @@ An original, offline, illustrated Godot 4.7.2 golf game, separate from Rustwater
 | 9 | Gale Bluff | 4 | 288 yards, 90-foot drop, strong crosswind; drive the green with compensation or play two shots via the left shore |
 | 10 | Crater Shelf | 4 | 329 yards, uphill carry from an isolated tee to the fairway, then around a raised volcanic lake |
 | 11 | Stonebridge Crossing | 4 | 323 yards, near-bank landing area and a river carry to an elevated green beside a three-arch bridge |
+| 12 | Open Water | 3 | 174 yards, all carry to a narrow island green with a wider landing area on the left |
 
 ## Controls
 Play in landscape. Drag the gold circle to aim and choose distance; tapping the course does not move aim. Tap the club name to cycle clubs. The gold power mark is a flat, dry, clean-lie reference for the chosen distance, not a promise. Adjust for the separate elevation and wind readouts and any carry penalty shown. Full power remains available. The white tick is the contact point, not the power recommendation.
@@ -25,7 +26,7 @@ Water at touchdown is resolved before rollout. At full power the driver gains or
 
 Bunker carry penalties are 10/20/30% for clean/partly buried/buried. Rough penalties are 5/10/20% for light/regular/deep. They are applied before wind and elevation. The Shot View shows the approved bunker or lime green plate based on the current settled lie; the photo reaction still takes over at contact. Tree clusters have traced footprints and canopy heights. Above-canopy shots clear, shallow clips reduce carry, and harder hits drop the ball. Marked under-branch lanes can pass lower trajectories.
 
-After hole eleven the scorecard shows all eleven scores against par 42. Play Again returns to Pine Bend. Settings and selfies are retained. Eleven-hole scores have their own board. Both online players need the eleven-hole build.
+After hole twelve the scorecard shows all twelve scores against par 45. Play Again returns to Pine Bend. Settings and selfies are retained. Twelve-hole scores have their own board. Both online players need the twelve-hole build.
 
 ## Verify and build
 Import this directory, not the parent project, in Godot 4.7.2. Import textures before running scripts. The following tests run headless from this directory:
