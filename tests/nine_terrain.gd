@@ -1,6 +1,7 @@
 extends SceneTree
 const Pinewater = preload("res://pinewater_isle.gd")
 const Cedar = preload("res://cedar_run.gd")
+const CatchBasin = preload("res://catch_basin.gd")
 const DownlookRidge = preload("res://downlook_ridge.gd")
 const SandstoneDivide = preload("res://sandstone_divide.gd")
 const OpenWater = preload("res://open_water.gd")
@@ -82,5 +83,14 @@ func verify() -> void:
 	sample(downlook, DownlookRidge, Vector2(215, 704), "Bunker")
 	sample(downlook, DownlookRidge, Vector2(1400, 875), "Water")
 	assert(is_equal_approx(downlook.elevation_feet(Vector2.ZERO) - downlook.elevation_feet(DownlookRidge.art_to_world(DownlookRidge.CUP)), 80.0))
+	var basin := CatchBasin.new()
+	sample(basin, CatchBasin, CatchBasin.TEE, "Fairway")
+	sample(basin, CatchBasin, CatchBasin.CUP, "Green")
+	for sand_point: Vector2 in [Vector2(370, 550), Vector2(855, 660), Vector2(1320, 545)]:
+		sample(basin, CatchBasin, sand_point, "Bunker")
+	var bank := CatchBasin.art_to_world(Vector2(836, 309))
+	var floor := CatchBasin.art_to_world(CatchBasin.FLOOR)
+	assert(basin.elevation_feet(bank) > basin.elevation_feet(floor))
+	assert(basin.bank_roll_end(bank, bank).distance_to(floor) < bank.distance_to(floor) - 15.0)
 	print("Approved geometry verified: all nine additions' tee/cup distances, terrain, Gale direct carry and short water, hills and tree footprints.")
 	quit()

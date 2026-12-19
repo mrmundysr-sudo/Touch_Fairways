@@ -1,5 +1,6 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const CatchBasin = preload("res://catch_basin.gd")
 const NeedleGate = preload("res://needle_gate.gd")
 const DownlookRidge = preload("res://downlook_ridge.gd")
 const SandstoneDivide = preload("res://sandstone_divide.gd")
@@ -57,7 +58,9 @@ const HOLES: Array[Dictionary] = [
 	{"name":"Downlook Ridge","par":4,"tee":Vector2.ZERO,
 	"cup":(DownlookRidge.CUP - DownlookRidge.TEE) / DownlookRidge.PIXELS_PER_YARD,"wind":Vector2(-2,3)},
 	{"name":"Needle Gate","par":4,"tee":Vector2.ZERO,
-	"cup":(NeedleGate.CUP - NeedleGate.TEE) / NeedleGate.PIXELS_PER_YARD,"wind":Vector2(1,-1)}
+	"cup":(NeedleGate.CUP - NeedleGate.TEE) / NeedleGate.PIXELS_PER_YARD,"wind":Vector2(1,-1)},
+	{"name":"Catch Basin","par":3,"tee":Vector2.ZERO,
+	"cup":(CatchBasin.CUP - CatchBasin.TEE) / CatchBasin.PIXELS_PER_YARD,"wind":Vector2(-2,1)}
 ]
 const CLUBS: Array[Dictionary] = [
 	{"name":"Driver","range":250.0,"lift":39.0,"roll":0.115},
@@ -75,6 +78,7 @@ const MISS_RANGE := 0.25
 const CONTACT_TIME := 0.39
 var pinewater_isle := PinewaterIsle.new()
 var cedar_run := CedarRun.new()
+var catch_basin := CatchBasin.new()
 var needle_gate := NeedleGate.new()
 var downlook_ridge := DownlookRidge.new()
 var sandstone_divide := SandstoneDivide.new()
@@ -356,6 +360,7 @@ func _course_terrain() -> RefCounted:
 		12: return sandstone_divide
 		13: return downlook_ridge
 		14: return needle_gate
+		15: return catch_basin
 	return null
 
 func tree_canopy(p: Vector2) -> Vector2:
@@ -612,7 +617,7 @@ func step(dt: float) -> void:
 				height = 0.0
 				if _penalty():
 					return
-				finish = landing.lerp(finish, roll_factor(surface(ball)) * wet_roll_factor())
+				finish = _ground_roll_end()
 				roll_start = ball
 				state = ROLL
 				shot_time = 0.0
@@ -647,6 +652,10 @@ func step(dt: float) -> void:
 						event.emit("putt_rest")
 					_finish_lie()
 
+func _ground_roll_end() -> Vector2:
+	var flat_end := landing.lerp(finish, roll_factor(surface(landing)) * wet_roll_factor())
+	return catch_basin.bank_roll_end(landing, flat_end) if hole_index == 15 else flat_end
+
 ## Presentation forecast only: sample the predicted ground path, not the aim line.
 ## A flash is an opportunity, never a promise that the cup will take the ball.
 func camera_opportunity() -> StringName:
@@ -668,7 +677,7 @@ func camera_opportunity() -> StringName:
 		return &"close_chance" if nearest <= 3.1 else &""
 	if _tree_u <= 1.0 or surface(landing) not in ["Green","Fairway"]:
 		return &""
-	var ground_end := landing.lerp(finish,roll_factor(surface(landing))*wet_roll_factor())
+	var ground_end := _ground_roll_end()
 	var prev := landing
 	for i in range(1,7):
 		var p := landing.lerp(ground_end,float(i)/6.0)

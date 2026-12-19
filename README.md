@@ -19,6 +19,7 @@ An original, offline, illustrated Godot 4.7.2 golf game, separate from Rustwater
 | 13 | Sandstone Divide | 5 | 474 yards uphill, split fairways around a slate-and-copper ridge, with a long bunker guarding the narrow right route |
 | 14 | Downlook Ridge | 4 | 325 yards toward the camera, 80 feet downhill from a bluff tee across a dry ravine to the foreground green |
 | 15 | Needle Gate | 4 | 387 yards with a low shortcut through a natural stone arch, or a wider fairway around the right pillar |
+| 16 | Catch Basin | 3 | 159 yards over a semicircular bunker to a punchbowl green with banks that feed shots toward the floor |
 
 ## Controls
 Play in landscape. Drag the gold circle to aim and choose distance; tapping the course does not move aim. Tap the club name to cycle clubs. The gold power mark is a flat, dry, clean-lie reference for the chosen distance, not a promise. Adjust for the separate elevation and wind readouts and any carry penalty shown. Full power remains available. The white tick is the contact point, not the power recommendation.
@@ -29,7 +30,7 @@ Water at touchdown is resolved before rollout. At full power the driver gains or
 
 Bunker carry penalties are 10/20/30% for clean/partly buried/buried. Rough penalties are 5/10/20% for light/regular/deep. They are applied before wind and elevation. The Shot View shows the approved bunker or lime green plate based on the current settled lie; the photo reaction still takes over at contact. Tree clusters have traced footprints and canopy heights. Above-canopy shots clear, shallow clips reduce carry, and harder hits drop the ball. Marked under-branch lanes can pass lower trajectories.
 
-After hole fifteen the scorecard shows all fifteen scores against par 58. Play Again returns to Pine Bend. Settings and selfies are retained. Fifteen-hole scores have their own board. Both online players need the fifteen-hole build.
+After hole sixteen the scorecard shows all sixteen scores against par 61. Play Again returns to Pine Bend. Settings and selfies are retained. Sixteen-hole scores have their own board. Both online players need the sixteen-hole build.
 
 ## Verify and build
 Import this directory, not the parent project, in Godot 4.7.2. Import textures before running scripts. The following tests run headless from this directory:

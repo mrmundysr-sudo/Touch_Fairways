@@ -17,4 +17,7 @@ static func downhill(index: int, from_pin: Vector2) -> Vector2:
 		6: return Vector2(-0.30,0.37) + from_pin * 0.006
 		7: return Vector2(0.38,-0.22) + from_pin * 0.005
 		8: return Vector2(0.36,0.26) + from_pin * 0.004
+		15:
+			var from_floor := from_pin + Vector2(10.9, 4.0)
+			return (-from_floor * 0.022).limit_length(1.15)
 	return Vector2.ZERO
