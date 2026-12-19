@@ -1,63 +1,63 @@
 extends RefCounted
 
-const SIZE := Vector2(1161, 1354)
-const TEE := Vector2(585, 145)
-const CUP := Vector2(267, 1168)
+const SIZE := Vector2(1805.9, 871.0)
+const TEE := Vector2(729.6, 116.3)
+const CUP := Vector2(333.0, 936.8)
 const PIXELS_PER_YARD := 3.3478
 
 var green := PackedVector2Array([
-	Vector2(71, 1198), Vector2(84, 1167), Vector2(150, 1125), Vector2(247, 1091),
-	Vector2(337, 1082), Vector2(412, 1102), Vector2(448, 1134), Vector2(447, 1162),
-	Vector2(415, 1199), Vector2(355, 1229), Vector2(266, 1250), Vector2(171, 1256),
-	Vector2(106, 1239)])
+	Vector2(88.6, 960.9), Vector2(104.8, 936.0), Vector2(187.1, 902.3), Vector2(308.1, 875.1),
+	Vector2(420.3, 867.8), Vector2(513.8, 883.9), Vector2(558.7, 909.5), Vector2(557.5, 932.0),
+	Vector2(517.6, 961.7), Vector2(442.8, 985.7), Vector2(331.8, 1002.6), Vector2(213.3, 1007.4),
+	Vector2(132.2, 993.8)])
 var upper_sand := PackedVector2Array([
-	Vector2(69, 1089), Vector2(84, 1070), Vector2(120, 1051), Vector2(136, 1036),
-	Vector2(174, 1022), Vector2(218, 1018), Vector2(249, 1002), Vector2(287, 1000),
-	Vector2(321, 1010), Vector2(338, 1028), Vector2(331, 1042), Vector2(305, 1055),
-	Vector2(250, 1062), Vector2(211, 1077), Vector2(183, 1098), Vector2(134, 1111),
-	Vector2(94, 1109)])
+	Vector2(86.1, 873.5), Vector2(104.8, 858.2), Vector2(149.7, 843.0), Vector2(169.6, 830.9),
+	Vector2(217.0, 819.7), Vector2(271.9, 816.5), Vector2(310.6, 803.7), Vector2(357.9, 802.1),
+	Vector2(400.4, 810.1), Vector2(421.6, 824.5), Vector2(412.8, 835.8), Vector2(380.4, 846.2),
+	Vector2(311.8, 851.8), Vector2(263.2, 863.8), Vector2(228.2, 880.7), Vector2(167.1, 891.1),
+	Vector2(117.2, 889.5)])
 var lower_sand := PackedVector2Array([
-	Vector2(451, 1213), Vector2(461, 1200), Vector2(482, 1188), Vector2(515, 1180),
-	Vector2(525, 1160), Vector2(544, 1150), Vector2(579, 1145), Vector2(610, 1152),
-	Vector2(622, 1167), Vector2(612, 1181), Vector2(581, 1193), Vector2(570, 1214),
-	Vector2(536, 1229), Vector2(486, 1236), Vector2(460, 1227)])
+	Vector2(562.5, 972.9), Vector2(575.0, 962.5), Vector2(601.2, 952.9), Vector2(642.3, 946.4),
+	Vector2(654.8, 930.4), Vector2(678.5, 922.4), Vector2(722.1, 918.4), Vector2(760.8, 924.0),
+	Vector2(775.8, 936.0), Vector2(763.3, 947.2), Vector2(724.6, 956.9), Vector2(710.9, 973.7),
+	Vector2(668.5, 985.7), Vector2(606.1, 991.4), Vector2(573.7, 984.1)])
 var water := PackedVector2Array([
-	Vector2(57, 656), Vector2(174, 665), Vector2(310, 686), Vector2(452, 675),
-	Vector2(505, 677), Vector2(605, 693), Vector2(790, 676), Vector2(990, 672),
-	Vector2(1096, 673), Vector2(1096, 692), Vector2(984, 697), Vector2(790, 698),
-	Vector2(600, 713), Vector2(497, 697), Vector2(322, 711), Vector2(161, 691),
-	Vector2(57, 677)])
+	Vector2(71.1, 526.2), Vector2(217.0, 533.4), Vector2(386.6, 550.2), Vector2(563.7, 541.4),
+	Vector2(629.8, 543.0), Vector2(754.6, 555.8), Vector2(985.3, 542.2), Vector2(1234.7, 539.0),
+	Vector2(1366.9, 539.8), Vector2(1366.9, 555.0), Vector2(1227.2, 559.0), Vector2(985.3, 559.8),
+	Vector2(748.3, 571.9), Vector2(619.9, 559.0), Vector2(401.6, 570.3), Vector2(200.8, 554.2),
+	Vector2(71.1, 543.0)])
 var cliff := PackedVector2Array([
-	Vector2(56, 477), Vector2(145, 474), Vector2(326, 498), Vector2(460, 499),
-	Vector2(589, 512), Vector2(722, 500), Vector2(881, 500), Vector2(1005, 471),
-	Vector2(1097, 475), Vector2(1096, 673), Vector2(990, 672), Vector2(790, 676),
-	Vector2(605, 693), Vector2(505, 677), Vector2(452, 675), Vector2(310, 686),
-	Vector2(174, 665), Vector2(57, 656)])
+	Vector2(69.8, 382.6), Vector2(180.8, 380.2), Vector2(406.6, 399.4), Vector2(573.7, 400.2),
+	Vector2(734.6, 410.7), Vector2(900.5, 401.0), Vector2(1098.8, 401.0), Vector2(1253.4, 377.8),
+	Vector2(1368.2, 381.0), Vector2(1366.9, 539.8), Vector2(1234.7, 539.0), Vector2(985.3, 542.2),
+	Vector2(754.6, 555.8), Vector2(629.8, 543.0), Vector2(563.7, 541.4), Vector2(386.6, 550.2),
+	Vector2(217.0, 533.4), Vector2(71.1, 526.2)])
 var tee_fairway := PackedVector2Array([
-	Vector2(548, 121), Vector2(620, 121), Vector2(630, 160), Vector2(685, 183),
-	Vector2(765, 214), Vector2(842, 252), Vector2(863, 295), Vector2(929, 331),
-	Vector2(981, 368), Vector2(985, 393), Vector2(930, 428), Vector2(863, 474),
-	Vector2(681, 488), Vector2(514, 478), Vector2(388, 478), Vector2(310, 457),
-	Vector2(229, 421), Vector2(159, 391), Vector2(145, 370), Vector2(185, 334),
-	Vector2(215, 300), Vector2(210, 276), Vector2(249, 242), Vector2(326, 207),
-	Vector2(463, 179), Vector2(540, 154)])
+	Vector2(683.5, 97.1), Vector2(773.3, 97.1), Vector2(785.7, 128.3), Vector2(854.3, 146.8),
+	Vector2(954.1, 171.6), Vector2(1050.1, 202.1), Vector2(1076.3, 236.6), Vector2(1158.6, 265.5),
+	Vector2(1223.5, 295.2), Vector2(1228.5, 315.2), Vector2(1159.9, 343.3), Vector2(1076.3, 380.2),
+	Vector2(849.3, 391.4), Vector2(641.1, 383.4), Vector2(483.9, 383.4), Vector2(386.6, 366.5),
+	Vector2(285.6, 337.7), Vector2(198.3, 313.6), Vector2(180.8, 296.8), Vector2(230.7, 267.9),
+	Vector2(268.1, 240.6), Vector2(261.9, 221.4), Vector2(310.6, 194.1), Vector2(406.6, 166.0),
+	Vector2(577.5, 143.6), Vector2(673.5, 123.5)])
 var lower_fairway := PackedVector2Array([
-	Vector2(350, 776), Vector2(422, 741), Vector2(530, 713), Vector2(643, 724),
-	Vector2(759, 711), Vector2(884, 721), Vector2(950, 750), Vector2(972, 777),
-	Vector2(950, 802), Vector2(867, 831), Vector2(801, 871), Vector2(803, 904),
-	Vector2(850, 933), Vector2(829, 982), Vector2(778, 1022), Vector2(683, 1050),
-	Vector2(649, 1082), Vector2(695, 1116), Vector2(742, 1149), Vector2(750, 1182),
-	Vector2(714, 1227), Vector2(646, 1260), Vector2(537, 1274), Vector2(356, 1290),
-	Vector2(207, 1288), Vector2(107, 1267), Vector2(53, 1233), Vector2(39, 1199),
-	Vector2(53, 1140), Vector2(37, 1104), Vector2(63, 1064), Vector2(133, 1024),
-	Vector2(188, 1003), Vector2(180, 978), Vector2(154, 952), Vector2(173, 924),
-	Vector2(227, 891), Vector2(301, 861), Vector2(337, 828), Vector2(304, 809)])
+	Vector2(436.5, 622.4), Vector2(526.3, 594.3), Vector2(661.0, 571.9), Vector2(802.0, 580.7),
+	Vector2(946.6, 570.3), Vector2(1102.5, 578.3), Vector2(1184.8, 601.6), Vector2(1212.3, 623.2),
+	Vector2(1184.8, 643.3), Vector2(1081.3, 666.5), Vector2(999.0, 698.6), Vector2(1001.5, 725.1),
+	Vector2(1060.1, 748.3), Vector2(1033.9, 787.6), Vector2(970.3, 819.7), Vector2(851.8, 842.2),
+	Vector2(809.4, 867.8), Vector2(866.8, 895.1), Vector2(925.4, 921.6), Vector2(935.4, 948.0),
+	Vector2(890.5, 984.1), Vector2(805.7, 1010.6), Vector2(669.7, 1021.8), Vector2(444.0, 1034.7),
+	Vector2(258.2, 1033.1), Vector2(133.5, 1016.2), Vector2(66.1, 988.9), Vector2(48.6, 961.7),
+	Vector2(66.1, 914.4), Vector2(46.1, 885.5), Vector2(78.6, 853.4), Vector2(165.9, 821.3),
+	Vector2(234.5, 804.5), Vector2(224.5, 784.4), Vector2(192.1, 763.6), Vector2(215.8, 741.1),
+	Vector2(283.1, 714.6), Vector2(375.4, 690.6), Vector2(420.3, 664.1), Vector2(379.1, 648.9)])
 var playable := PackedVector2Array([
-	Vector2(73, 464), Vector2(99, 287), Vector2(220, 136), Vector2(447, 105),
-	Vector2(669, 102), Vector2(875, 151), Vector2(1067, 330), Vector2(1094, 477),
-	Vector2(1094, 711), Vector2(1068, 932), Vector2(937, 1124), Vector2(780, 1298),
-	Vector2(503, 1340), Vector2(211, 1328), Vector2(12, 1263), Vector2(9, 1092),
-	Vector2(31, 876), Vector2(40, 689)])
+	Vector2(91.0, 372.2), Vector2(123.5, 230.2), Vector2(274.4, 109.1), Vector2(557.5, 84.2),
+	Vector2(834.4, 81.8), Vector2(1091.3, 121.1), Vector2(1330.8, 264.7), Vector2(1364.4, 382.6),
+	Vector2(1364.4, 570.3), Vector2(1332.0, 747.5), Vector2(1168.6, 901.5), Vector2(972.8, 1041.1),
+	Vector2(627.3, 1074.8), Vector2(263.2, 1065.1), Vector2(15.0, 1013.0), Vector2(11.2, 875.9),
+	Vector2(38.7, 702.6), Vector2(49.9, 552.6)])
 
 static func art_to_world(point: Vector2) -> Vector2:
 	return (point - TEE) / PIXELS_PER_YARD
@@ -82,16 +82,16 @@ func surface(point: Vector2) -> String:
 
 ## Traced stand footprints from the approved course illustration.
 const TreeTrace = preload("res://course_terrain_trace.gd")
-const TREE_STANDS := [[Vector2(117,399),Vector2(50,84),63.0],
-	[Vector2(202,227),Vector2(52,76),60.0],
-	[Vector2(315,202),Vector2(46,49),51.0],
-	[Vector2(757,202),Vector2(56,56),62.0],
-	[Vector2(887,272),Vector2(55,74),58.0],
-	[Vector2(1032,424),Vector2(49,88),65.0],
-	[Vector2(94,934),Vector2(56,87),65.0],
-	[Vector2(158,850),Vector2(52,60),56.0],
-	[Vector2(952,1070),Vector2(64,73),68.0],
-	[Vector2(1096,1147),Vector2(45,87),67.0]]
+const TREE_STANDS := [[Vector2(145.9, 320.0),Vector2(62.4, 67.4),63.0],
+	[Vector2(251.9, 182.1),Vector2(64.9, 61.0),60.0],
+	[Vector2(392.9, 162.0),Vector2(57.4, 39.3),51.0],
+	[Vector2(944.1, 162.0),Vector2(69.8, 44.9),62.0],
+	[Vector2(1106.3, 218.2),Vector2(68.6, 59.4),58.0],
+	[Vector2(1287.1, 340.1),Vector2(61.1, 70.6),65.0],
+	[Vector2(117.2, 749.1),Vector2(69.8, 69.8),65.0],
+	[Vector2(197.1, 681.8),Vector2(64.9, 48.1),56.0],
+	[Vector2(1187.3, 858.2),Vector2(79.8, 58.6),68.0],
+	[Vector2(1366.9, 920.0),Vector2(56.1, 69.8),67.0]]
 
 func tree_canopy(point: Vector2) -> Vector2:
 	return TreeTrace.canopy_at(world_to_art(point), TREE_STANDS)
