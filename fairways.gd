@@ -19,11 +19,13 @@ const AlderPlate = preload("res://art/alder-crossing.png")
 const CopperRidge = preload("res://copper_ridge.gd")
 const CopperPlate = preload("res://art/copper-ridge.png")
 const PortraitCourseMap := Rect2(402, 0, 481, 560)
-const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
 const PinewaterIsle = preload("res://pinewater_isle.gd")
 const PinewaterPlate = preload("res://art/pinewater-isle.png")
 const CedarRun = preload("res://cedar_run.gd")
 const CedarPlate = preload("res://art/cedar-run.png")
+const NeedleGate = preload("res://needle_gate.gd")
+const NeedlePlate = preload("res://art/needle-gate.webp")
 const DownlookRidge = preload("res://downlook_ridge.gd")
 const DownlookPlate = preload("res://art/downlook-ridge.webp")
 const SandstoneDivide = preload("res://sandstone_divide.gd")
@@ -151,7 +153,7 @@ func _ready() -> void:
 	storm_audio.stream = _tone(49, 1.60, 0.27)
 	sounds = {"strike": _impact(680, 0.09, 0.75), "miss": _rich_tone(190, 0.14, 0.45, 0.2, 0.3),
 		"putt": _rich_tone(420, 0.07, 0.12, 0.5, 0.15), "land": _impact(140, 0.12, 0.55),
-		"water": _rich_tone(85, 0.28, 0.35, 0.4, 0.0), "tree": _impact(110, 0.16, 0.65), "cup": CameraFX.cup_rattle(),
+		"water": _rich_tone(85, 0.28, 0.35, 0.4, 0.0), "tree": _impact(110, 0.16, 0.65), "stone": _impact(255, 0.11, 0.84), "cup": CameraFX.cup_rattle(),
 		"celebrate": _rich_tone(920, 0.55, 0.05, 0.6, 0.0),
 		"lip": _rich_tone(480, 0.08, 0.4, 0.25, 0.2), "putt_rest": _rich_tone(160, 0.13, 0.15, 0.45, 0.0)}
 	g.changed.connect(func():
@@ -171,7 +173,7 @@ func _ready() -> void:
 		var had_heartbeat := heartbeat.active_reason != 0
 		var continue_on_landing: bool = e == "land" and heartbeat.after_contact \
 			and (heartbeat_green_chain or (heartbeat.active_reason == Heart.GALE and g.surface(g.ball) == "Green"))
-		if not continue_on_landing and e in ["land","water","tree","lip","cup","putt_rest"]:
+		if not continue_on_landing and e in ["land","water","tree","stone","lip","cup","putt_rest"]:
 			heartbeat_green_chain = false
 			heartbeat.stop()
 		if e == "lip":
@@ -612,6 +614,8 @@ func _base_world(p: Vector2) -> Vector2:
 		return LandscapeCourseMap.position + SandstoneDivide.world_to_art(p) * LandscapeCourseMap.size / SandstoneDivide.SIZE
 	if g.hole_index == 13:
 		return LandscapeCourseMap.position + DownlookRidge.world_to_art(p) * LandscapeCourseMap.size / DownlookRidge.SIZE
+	if g.hole_index == 14:
+		return LandscapeCourseMap.position + NeedleGate.world_to_art(p) * LandscapeCourseMap.size / NeedleGate.SIZE
 	return WorldOrigin + p * Scale
 
 func _base_screen_to_world(point: Vector2) -> Vector2:
@@ -643,10 +647,12 @@ func _base_screen_to_world(point: Vector2) -> Vector2:
 		return SandstoneDivide.art_to_world((point - LandscapeCourseMap.position) * SandstoneDivide.SIZE / LandscapeCourseMap.size)
 	if g.hole_index == 13:
 		return DownlookRidge.art_to_world((point - LandscapeCourseMap.position) * DownlookRidge.SIZE / LandscapeCourseMap.size)
+	if g.hole_index == 14:
+		return NeedleGate.art_to_world((point - LandscapeCourseMap.position) * NeedleGate.SIZE / LandscapeCourseMap.size)
 	return (point - WorldOrigin) / Scale
 
 func map_bounds() -> Rect2:
-	if g.hole_index in [9, 10, 11, 12, 13]:
+	if g.hole_index in [9, 10, 11, 12, 13, 14]:
 		return LandscapeCourseMap
 	return PortraitCourseMap if g.hole_index != 0 else IllustratedMap
 
@@ -688,7 +694,9 @@ func _draw_course_plate(plate: Texture2D, source: Rect2) -> void:
 func _scenery() -> void:
 	if g.hole_index in IllustratedHoles:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
-		if g.hole_index == 13:
+		if g.hole_index == 14:
+			_draw_course_plate(NeedlePlate, Rect2(Vector2.ZERO, NeedlePlate.get_size()))
+		elif g.hole_index == 13:
 			_draw_course_plate(DownlookPlate, Rect2(Vector2.ZERO, DownlookPlate.get_size()))
 		elif g.hole_index == 12:
 			_draw_course_plate(SandstonePlate, Rect2(Vector2.ZERO, SandstonePlate.get_size()))
@@ -1135,7 +1143,7 @@ func _draw_score() -> void:
 	for i in range(g.scores.size()):
 		var score: int = g.scores[i]
 		var h := Round.HOLES[i]
-		var y := 185.0 + i * 15.0
+		var y := 185.0 + i * 14.0
 		text(Vector2(523,y),"%d   %s" % [i+1,h["name"]],15)
 		right(Vector2(869,y),"%d  /  PAR %d" % [score,h["par"]],15,Light)
 		total += score

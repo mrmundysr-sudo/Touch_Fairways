@@ -1,5 +1,6 @@
 extends SceneTree
 const R = preload("res://round.gd")
+const Needle = preload("res://needle_gate.gd")
 const Game = preload("res://main.tscn")
 
 func _initialize() -> void:
@@ -14,6 +15,7 @@ func tap(game, point: Vector2) -> void:
 	game._input(touch)
 
 func verify() -> void:
+	_verify_needle_gate()
 	var game := Game.instantiate()
 	root.add_child(game)
 	game.set_process(false)
@@ -76,6 +78,28 @@ func verify() -> void:
 	print("Full round played from the tees in ",stroke_record," strokes; aiming, contact, meter, penalty and replay passed.")
 	game.free()
 	quit()
+
+func _verify_needle_gate() -> void:
+	var r := R.new()
+	var gate_index := 14
+	var through := Needle.art_to_world(Vector2(515, 570))
+	r.begin(gate_index)
+	r.set_aim(through)
+	r.launch(0.81)
+	_settle(r)
+	assert(r.strokes == 1 and r.surface(r.ball) == "Fairway")
+	assert(Needle.world_to_art(r.ball).y < 550.0)
+	r.begin(gate_index)
+	r.set_aim(through)
+	r.launch(1.0)
+	_settle(r)
+	assert(r.strokes == 1 and r.message.begins_with("STONE HIT"))
+	assert(Needle.world_to_art(r.ball).y > 620.0)
+	r.begin(gate_index)
+	r.launch(r.advice())
+	_settle(r)
+	assert(r.strokes == 1 and r.surface(r.ball) == "Fairway")
+	assert(Needle.world_to_art(r.ball).x > 1015.0)
 
 func _settle(r) -> void:
 	for _i in range(360):

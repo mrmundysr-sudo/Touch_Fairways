@@ -1,5 +1,6 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const NeedleGate = preload("res://needle_gate.gd")
 const DownlookRidge = preload("res://downlook_ridge.gd")
 const SandstoneDivide = preload("res://sandstone_divide.gd")
 const OpenWater = preload("res://open_water.gd")
@@ -54,7 +55,9 @@ const HOLES: Array[Dictionary] = [
 	{"name":"Sandstone Divide","par":5,"tee":Vector2.ZERO,
 	"cup":(SandstoneDivide.CUP - SandstoneDivide.TEE) / SandstoneDivide.PIXELS_PER_YARD,"wind":Vector2(-3,1)},
 	{"name":"Downlook Ridge","par":4,"tee":Vector2.ZERO,
-	"cup":(DownlookRidge.CUP - DownlookRidge.TEE) / DownlookRidge.PIXELS_PER_YARD,"wind":Vector2(-2,3)}
+	"cup":(DownlookRidge.CUP - DownlookRidge.TEE) / DownlookRidge.PIXELS_PER_YARD,"wind":Vector2(-2,3)},
+	{"name":"Needle Gate","par":4,"tee":Vector2.ZERO,
+	"cup":(NeedleGate.CUP - NeedleGate.TEE) / NeedleGate.PIXELS_PER_YARD,"wind":Vector2(1,-1)}
 ]
 const CLUBS: Array[Dictionary] = [
 	{"name":"Driver","range":250.0,"lift":39.0,"roll":0.115},
@@ -72,6 +75,7 @@ const MISS_RANGE := 0.25
 const CONTACT_TIME := 0.39
 var pinewater_isle := PinewaterIsle.new()
 var cedar_run := CedarRun.new()
+var needle_gate := NeedleGate.new()
 var downlook_ridge := DownlookRidge.new()
 var sandstone_divide := SandstoneDivide.new()
 var open_water := OpenWater.new()
@@ -130,6 +134,7 @@ var _apex_feet := 0.0
 var _start_feet := 0.0
 var _planned_feet := 0.0
 var _planned_landing := Vector2.ZERO
+var _stone_contact := false
 var _tree_u := 2.0
 var _tree_point := Vector2.ZERO
 var _tree_height := 0.0
@@ -224,6 +229,7 @@ func _set_defaults() -> void:
 			11: landing_target = OpenWater.art_to_world(OpenWater.LANDING)
 			12: landing_target = SandstoneDivide.art_to_world(SandstoneDivide.LANDING)
 			13: landing_target = DownlookRidge.art_to_world(DownlookRidge.LANDING)
+			14: landing_target = NeedleGate.art_to_world(NeedleGate.LANDING)
 		if landing_target != Vector2.ZERO:
 			aim = (landing_target - ball).normalized()
 			aim_yards = ball.distance_to(landing_target)
@@ -349,6 +355,7 @@ func _course_terrain() -> RefCounted:
 		11: return open_water
 		12: return sandstone_divide
 		13: return downlook_ridge
+		14: return needle_gate
 	return null
 
 func tree_canopy(p: Vector2) -> Vector2:
@@ -385,6 +392,7 @@ func sample_flight(progress: float) -> Vector3:
 func _trace_tree_contact() -> void:
 	var course := _course_terrain()
 	var contextual := course != null and course.has_method("shot_canopy")
+	var has_stone_arch := course == needle_gate
 	var reach := shot_start.distance_to(_planned_landing)
 	var segments := maxi(2, ceili(reach/1.8))
 	for i in range(1,segments):
@@ -392,10 +400,19 @@ func _trace_tree_contact() -> void:
 		if u * reach < 4.0:
 			continue
 		var p := _flight_point(u)
+		var clearance := _flight_altitude(u) - elevation_feet(p)
+		if has_stone_arch and needle_gate.blocks_flight(p, clearance):
+			_stone_contact = true
+			_tree_u = u
+			_tree_point = p
+			_tree_height = maxf(0.0, clearance)
+			landing = p - aim * 3.0
+			finish = landing
+			_tree_end_u = minf(1.0, u + 0.20)
+			return
 		var canopy: Vector2 = course.shot_canopy(p,shot_start,aim) if contextual else tree_canopy(p)
 		if canopy.x <= 0.0 or canopy.y < 0.09:
 			continue
-		var clearance := _flight_altitude(u) - elevation_feet(p)
 		if clearance > canopy.x or (_low_lane(p) and clearance < 11.0):
 			continue
 		# A top/edge brush can continue, while a dense hit under the
@@ -529,6 +546,7 @@ func launch(level: float, miss: float = 0.0) -> void:
 	_heard_lip = false
 	_near_fast_lip = false
 	shot_tree_hit = false
+	_stone_contact = false
 	_tree_u = 2.0
 	_tree_end_u = 1.0
 	_arrival_drop = 0.0
@@ -582,9 +600,10 @@ func step(dt: float) -> void:
 			var progress := flight_progress()
 			if not shot_tree_hit and progress * _tree_end_u >= _tree_u:
 				shot_tree_hit = true
-				message = "TREE HIT"
-				event.emit("tree")
-				landscape_effect.emit(&"tree", _tree_point)
+				message = "STONE HIT" if _stone_contact else "TREE HIT"
+				event.emit("stone" if _stone_contact else "tree")
+				if not _stone_contact:
+					landscape_effect.emit(&"tree", _tree_point)
 			var sample := sample_flight(progress)
 			ball = Vector2(sample.x,sample.y)
 			height = sample.z
@@ -705,7 +724,7 @@ func _finish_lie() -> void:
 		shot_outcome = &"close" if lie == "Green" or lie == "Fairway" else shot_outcome
 		note = "%.1f yd to pin · %s" % [yards, lie]
 	if shot_tree_hit:
-		note = "TREE HIT · " + (lie_label() if lie in ["Rough", "Bunker"] else lie)
+		note = ("STONE HIT · " if _stone_contact else "TREE HIT · ") + (lie_label() if lie in ["Rough", "Bunker"] else lie)
 	_recover(note)
 
 func _settled() -> void:

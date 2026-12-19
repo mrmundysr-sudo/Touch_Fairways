@@ -17,9 +17,9 @@ func verify() -> void:
 	root.add_child(game)
 	game.g.muted = true
 	var r = game.g
-	assert(R.HOLES.size() == 14)
+	assert(R.HOLES.size() == 15)
 	assert(R.HOLES[6].name == "Pinewater Isle" and R.HOLES[7].name == "Cedar Run" and R.HOLES[8].name == "Gale Bluff")
-	for i in range(6,14):
+	for i in range(6,15):
 		r.begin(i)
 		var tee: Vector2 = r.ball
 		assert(r.surface(tee) == "Fairway")
@@ -59,13 +59,15 @@ func verify() -> void:
 	r.begin(13)
 	assert(r.hole().name == "Downlook Ridge")
 	assert(game.world(r.hole().tee).y < game.world(r.cup()).y)
-	for score in [3,2,3,2,2,3,2,3,4,4,4,3,5,4]:
+	r.begin(14)
+	assert(r.hole().name == "Needle Gate")
+	for score in [3,2,3,2,2,3,2,3,4,4,4,3,5,4,4]:
 		r.scores.append(score)
 	r.state = R.ROUND_DONE
 	r.message = "Round complete!"
 	game.arcade_solo = false
-	await snapshot("fourteen-scorecard")
+	await snapshot("fifteen-scorecard")
 	game.tap(game.IllustratedSwing.get_center())
 	assert(r.hole_index == 0 and r.scores.is_empty())
-	print("Eight course projections, bunker and green Shot View layers, portrait cut, fourteen-hole scorecard and Play Again passed.")
+	print("Nine course projections, bunker and green Shot View layers, portrait cut, fifteen-hole scorecard and Play Again passed.")
 	quit()
