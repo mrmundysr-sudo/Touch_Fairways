@@ -19,11 +19,13 @@ const AlderPlate = preload("res://art/alder-crossing.png")
 const CopperRidge = preload("res://copper_ridge.gd")
 const CopperPlate = preload("res://art/copper-ridge.png")
 const PortraitCourseMap := Rect2(402, 0, 481, 560)
-const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const PinewaterIsle = preload("res://pinewater_isle.gd")
 const PinewaterPlate = preload("res://art/pinewater-isle.png")
 const CedarRun = preload("res://cedar_run.gd")
 const CedarPlate = preload("res://art/cedar-run.png")
+const SandstoneDivide = preload("res://sandstone_divide.gd")
+const SandstonePlate = preload("res://art/sandstone-divide.webp")
 const OpenWater = preload("res://open_water.gd")
 const OpenWaterPlate = preload("res://art/open-water.webp")
 const Stonebridge = preload("res://stonebridge_crossing.gd")
@@ -604,6 +606,8 @@ func _base_world(p: Vector2) -> Vector2:
 		return LandscapeCourseMap.position + Stonebridge.world_to_art(p) * LandscapeCourseMap.size / Stonebridge.SIZE
 	if g.hole_index == 11:
 		return LandscapeCourseMap.position + OpenWater.world_to_art(p) * LandscapeCourseMap.size / OpenWater.SIZE
+	if g.hole_index == 12:
+		return LandscapeCourseMap.position + SandstoneDivide.world_to_art(p) * LandscapeCourseMap.size / SandstoneDivide.SIZE
 	return WorldOrigin + p * Scale
 
 func _base_screen_to_world(point: Vector2) -> Vector2:
@@ -631,10 +635,12 @@ func _base_screen_to_world(point: Vector2) -> Vector2:
 		return Stonebridge.art_to_world((point - LandscapeCourseMap.position) * Stonebridge.SIZE / LandscapeCourseMap.size)
 	if g.hole_index == 11:
 		return OpenWater.art_to_world((point - LandscapeCourseMap.position) * OpenWater.SIZE / LandscapeCourseMap.size)
+	if g.hole_index == 12:
+		return SandstoneDivide.art_to_world((point - LandscapeCourseMap.position) * SandstoneDivide.SIZE / LandscapeCourseMap.size)
 	return (point - WorldOrigin) / Scale
 
 func map_bounds() -> Rect2:
-	if g.hole_index in [9, 10, 11]:
+	if g.hole_index in [9, 10, 11, 12]:
 		return LandscapeCourseMap
 	return PortraitCourseMap if g.hole_index != 0 else IllustratedMap
 
@@ -676,7 +682,9 @@ func _draw_course_plate(plate: Texture2D, source: Rect2) -> void:
 func _scenery() -> void:
 	if g.hole_index in IllustratedHoles:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
-		if g.hole_index == 11:
+		if g.hole_index == 12:
+			_draw_course_plate(SandstonePlate, Rect2(Vector2.ZERO, SandstonePlate.get_size()))
+		elif g.hole_index == 11:
 			_draw_course_plate(OpenWaterPlate, Rect2(Vector2.ZERO, OpenWaterPlate.get_size()))
 		elif g.hole_index == 10:
 			_draw_course_plate(StonebridgePlate, Rect2(Vector2.ZERO, StonebridgePlate.get_size()))
@@ -1119,7 +1127,7 @@ func _draw_score() -> void:
 	for i in range(g.scores.size()):
 		var score: int = g.scores[i]
 		var h := Round.HOLES[i]
-		var y := 185.0 + i * 17.5
+		var y := 185.0 + i * 16.0
 		text(Vector2(523,y),"%d   %s" % [i+1,h["name"]],17)
 		right(Vector2(869,y),"%d  /  PAR %d" % [score,h["par"]],15,Light)
 		total += score
