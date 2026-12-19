@@ -79,7 +79,7 @@ func blocks_flight(point: Vector2, clearance_feet: float) -> bool:
 	# Block if the ball is above the opening (hitting stone) but below the top of the rock
 	return clearance_feet > opening_height and clearance_feet < rock_top
 
-func rock_occludes_view(from: Vector2) -> bool:
+static func rock_occludes_view(from: Vector2) -> bool:
 	# True when the ball is past the arch and looking back toward the tee side
 	var at := world_to_art(from)
 	return at.y < 520.0

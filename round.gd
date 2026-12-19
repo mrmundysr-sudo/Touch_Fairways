@@ -77,6 +77,11 @@ const CLUBS: Array[Dictionary] = [
 enum { AIM, METER, STRIKE_READY, FLIGHT, ROLL, HOLED, ROUND_DONE, ARMED }
 const MAX_STROKES := 12
 const NEAR_MISS_YARDS := 0.18
+const PUTT_CUP_RADIUS := 0.65
+const PUTT_LIP_RADIUS := 1.05
+const PUTT_MAX_CAPTURE_SPEED := 7.2
+const PUTT_FRICTION := 4.8
+const PUTT_SLOPE_GRAVITY := 2.45
 const POWER_SWEEP := 0.93
 const RETURN_SWEEP := 0.72
 const CONTACT_WINDOW := 0.042
@@ -123,6 +128,9 @@ var finish := Vector2.ZERO
 var roll_start := Vector2.ZERO
 var putt_lateral := Vector2.ZERO
 var putt_duration_scale := 1.0
+var putt_vel := Vector2.ZERO
+var putt_sim_time := 0.0
+var _lip_deflected := false
 var carry_last := 0.0
 var best := 0
 var last_picked_up := false
@@ -260,7 +268,8 @@ func _set_defaults() -> void:
 		club = 0
 
 func set_aim(point: Vector2) -> void:
-	if state == AIM and ball.distance_to(point) > 1.0:
+	var min_dist := 0.35 if surface(ball) == "Green" or club == 3 else 1.0
+	if state == AIM and ball.distance_to(point) > min_dist:
 		aim = (point - ball).normalized()
 		aim_yards = ball.distance_to(point)
 
@@ -468,28 +477,65 @@ func green_downhill(at: Vector2) -> Vector2:
 func putt_reach() -> float:
 	var multiplier := _green_putt_wet_factor()
 	if surface(ball) == "Green":
-		multiplier *= clampf(1.0 + green_downhill(ball).dot(aim) * 0.20, 0.74, 1.26)
+		multiplier *= clampf(1.0 + green_downhill(ball).dot(aim) * 0.26, 0.68, 1.34)
 	return club_range() * multiplier
 
 func _green_putt_wet_factor() -> float:
 	# Older/testing stand-alone round modules have no weather service.
 	return clampf(float(call("wet_putt_factor")), 0.60, 1.0) if has_method("wet_putt_factor") else 1.0
 
+func _putt_friction_at(pos: Vector2) -> float:
+	var lie := surface(pos)
+	var lie_mult := 1.0
+	if lie == "Rough":
+		lie_mult = 1.55
+	elif lie == "Bunker":
+		lie_mult = 2.25
+	elif lie != "Green":
+		lie_mult = 1.25
+	return (PUTT_FRICTION / maxf(0.55, _green_putt_wet_factor())) * lie_mult
+
+func _putt_initial_speed(pwr: float) -> float:
+	var flat_dist := maxf(0.15, club_range() * pwr)
+	return sqrt(2.0 * PUTT_FRICTION * flat_dist)
+
 func _prepare_putt(reach: float) -> void:
 	putt_lateral = Vector2.ZERO
 	putt_duration_scale = 1.0
+	putt_vel = Vector2.ZERO
+	putt_sim_time = 0.0
+	_lip_deflected = false
 	if club != 3:
 		return
 	putt_duration_scale = 1.0 + 0.8 * (1.0 - _green_putt_wet_factor())
+	putt_vel = aim * _putt_initial_speed(power)
 	if surface(ball) != "Green":
 		return
-	var down := green_downhill(ball).lerp(green_downhill(ball + aim * reach * 0.55), 0.45)
+	# Preview-integrate the real 2D slope path to populate putt_lateral for
+	# camera cues and break telemetry.
+	var sim_pos := ball
+	var sim_vel := putt_vel
+	var sim_t := 0.0
+	var h := 0.025
+	while sim_t < 6.0 and sim_vel.length() >= 0.08:
+		var down := green_downhill(sim_pos) if surface(sim_pos) == "Green" else Vector2.ZERO
+		var spd := sim_vel.length()
+		var slow_bias := 1.0 + 0.55 / (1.0 + spd * 0.35)
+		var acc := down * PUTT_SLOPE_GRAVITY * slow_bias
+		var fric := _putt_friction_at(sim_pos)
+		sim_vel += acc * h
+		var next_spd := sim_vel.length()
+		if next_spd <= fric * h and acc.length() <= fric * 0.92:
+			break
+		if next_spd > 0.001:
+			sim_vel -= sim_vel.normalized() * minf(next_spd, fric * h)
+		sim_pos += sim_vel * h
+		sim_t += h
 	var side := Vector2(-aim.y, aim.x)
-	# Softer rolls spend relatively longer yielding to the cross slope.
-	# Strength diminishes with pace and cap prevents unnaturally sharp turns.
-	var bow := clampf(down.dot(side) * reach * lerpf(0.24, 0.047, power), -4.0, 4.0)
-	putt_lateral = side * bow
-	putt_duration_scale *= clampf(1.0 + down.dot(aim) * 0.12, 0.85, 1.16)
+	var total_offset := sim_pos - ball
+	putt_lateral = side * total_offset.dot(side)
+	var down_start := green_downhill(ball)
+	putt_duration_scale *= clampf(1.0 + down_start.dot(aim) * 0.14, 0.82, 1.22)
 
 func advice() -> float:
 	var yards := aim_distance()
@@ -640,29 +686,77 @@ func step(dt: float) -> void:
 		ROLL:
 			swing_time += dt
 			shot_time += dt
+			if club == 3:
+				_step_putt_roll(dt)
+				return
 			var old := ball
 			var u := minf(shot_time / ((0.42 + 0.70*power) * putt_duration_scale),1.0)
 			var decel := 1.0-pow(1.0-u,2.0)
-			ball = roll_start.lerp(finish,decel) + putt_lateral * pow(decel, 1.75)
+			ball = roll_start.lerp(finish,decel)
 			if _penalty():
 				return
 			var closest := Geometry2D.get_closest_point_to_segment(cup(),old,ball)
 			var cup_speed := old.distance_to(ball) / maxf(dt,0.001)
-			var radius := 2.7 if club == 3 else 1.3
-			if closest.distance_to(cup()) < radius and cup_speed < (45.0 if club == 3 else 17.0):
+			if closest.distance_to(cup()) < 1.3 and cup_speed < 17.0:
 				ball = cup()
 				_score()
-			else:
-				if club == 3 and not _heard_lip:
-					if cup_speed >= 45.0 and closest.distance_to(cup()) < 1.05:
-						_near_fast_lip = true
-					if _near_fast_lip and ball.distance_to(cup()) > radius and ball.distance_to(cup()) > old.distance_to(cup()):
-						_heard_lip = true
-						event.emit("lip")
-				if u >= 1:
-					if club == 3 and not _heard_lip:
-						event.emit("putt_rest")
-					_finish_lie()
+			elif u >= 1:
+				_finish_lie()
+
+func _step_putt_roll(dt: float) -> void:
+	var remaining := dt
+	var pin := cup()
+	while remaining > 0.0001:
+		var h := minf(remaining, 0.01)
+		remaining -= h
+		putt_sim_time += h
+		var old := ball
+		var on_green := surface(ball) == "Green"
+		var down := green_downhill(ball) if on_green else Vector2.ZERO
+		var spd := putt_vel.length()
+		# Slower putts yield progressively more to cross-slope contours ("dying into the break").
+		var slow_bias := 1.0 + 0.55 / (1.0 + spd * 0.35)
+		var slope_acc := down * PUTT_SLOPE_GRAVITY * slow_bias
+		var fric := _putt_friction_at(ball)
+		putt_vel += slope_acc * h
+		var next_spd := putt_vel.length()
+		if next_spd <= fric * h and slope_acc.length() <= fric * 0.92:
+			putt_vel = Vector2.ZERO
+		elif next_spd > 0.0001:
+			putt_vel -= putt_vel.normalized() * minf(next_spd, fric * h)
+		ball += putt_vel * h
+		if _penalty():
+			return
+		var closest := Geometry2D.get_closest_point_to_segment(pin, old, ball)
+		var dist_to_cup := closest.distance_to(pin)
+		var speed := putt_vel.length()
+		var center_factor := clampf(1.0 - pow(dist_to_cup / PUTT_CUP_RADIUS, 2.0), 0.0, 1.0)
+		var max_capture := PUTT_MAX_CAPTURE_SPEED * (0.28 + 0.72 * center_factor)
+		if dist_to_cup < PUTT_CUP_RADIUS and speed <= max_capture:
+			ball = pin
+			putt_vel = Vector2.ZERO
+			_score()
+			return
+		if not _heard_lip and dist_to_cup < PUTT_LIP_RADIUS:
+			if dist_to_cup < PUTT_CUP_RADIUS or speed > max_capture * 0.65:
+				_near_fast_lip = true
+				if not _lip_deflected and speed > 0.5:
+					_lip_deflected = true
+					# Subtle rim kick when catching the edge or hitting too hot.
+					var away := (closest - pin)
+					if away.length() > 0.05:
+						putt_vel = (putt_vel.normalized() + away.normalized() * 0.24).normalized() * (speed * 0.82)
+					else:
+						putt_vel *= 0.86
+		if _near_fast_lip and not _heard_lip and ball.distance_to(pin) > PUTT_CUP_RADIUS and ball.distance_to(pin) > old.distance_to(pin):
+			_heard_lip = true
+			event.emit("lip")
+		if putt_vel.length() < 0.06 or putt_sim_time >= 8.5:
+			putt_vel = Vector2.ZERO
+			if not _heard_lip:
+				event.emit("putt_rest")
+			_finish_lie()
+			return
 
 func _ground_roll_end() -> Vector2:
 	var flat_end := landing.lerp(finish, roll_factor(surface(landing)) * wet_roll_factor())
@@ -708,7 +802,7 @@ func camera_near_miss() -> StringName:
 		return &"lip"
 	# The mobile game accepts a wider cup than its center pixel. Measure the
 	# inches from that existing capture boundary, rather than shrinking it.
-	var capture_radius := 2.7 if shot_club == 3 else 1.3
+	var capture_radius := PUTT_CUP_RADIUS if shot_club == 3 else 1.3
 	return &"short" if surface(ball) == "Green" and distance()-capture_radius <= NEAR_MISS_YARDS else &""
 
 func _penalty() -> bool:
@@ -743,7 +837,7 @@ func _finish_lie() -> void:
 		note = lie_label()
 	if yards <= 12.0:
 		shot_outcome = &"close" if lie == "Green" or lie == "Fairway" else shot_outcome
-		note = "%.1f yd to pin · %s" % [yards, lie]
+		note = ("%d ft to pin · Green" % roundi(yards * 3.0)) if lie == "Green" else ("%.1f yd to pin · %s" % [yards, lie])
 	if shot_tree_hit:
 		note = ("STONE HIT · " if _stone_contact else "TREE HIT · ") + (lie_label() if lie in ["Rough", "Bunker"] else lie)
 	_recover(note)
@@ -766,15 +860,16 @@ func _score(pickup: bool = false) -> void:
 	round_picked_up = round_picked_up or pickup
 	scores.append(strokes)
 	var chip := shot_club != 3 and shot_start.distance_to(cup()) < 70.0
-	shot_outcome = &"pickup" if pickup else &"ace" if strokes == 1 else &"eagle" if strokes <= int(hole()["par"]) - 2 else &"chip_in" if chip else &"holed"
+	shot_outcome = &"pickup" if pickup else &"ace" if strokes == 1 else &"eagle" if strokes <= int(hole()["par"]) - 2 else &"birdie" if strokes == int(hole()["par"]) - 1 else &"chip_in" if chip else &"holed"
 	match shot_outcome:
 		&"pickup": message = "Stroke limit reached"
 		&"ace": message = "HOLE-IN-ONE!"
 		&"eagle": message = "EAGLE!"
+		&"birdie": message = "BIRDIE!"
 		&"chip_in": message = "CHIP IN!"
 		_: message = "In the cup!"
 	state = ROUND_DONE if hole_index == HOLES.size()-1 else HOLED
-	if shot_outcome in [&"ace", &"eagle", &"chip_in"]:
+	if shot_outcome in [&"ace", &"eagle", &"birdie", &"chip_in"]:
 		landscape_effect.emit(shot_outcome, ball)
 	event.emit("cup")
 	_settled()

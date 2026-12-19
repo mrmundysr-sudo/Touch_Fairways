@@ -38,7 +38,7 @@ func trail(game: Node2D, bounds: Rect2) -> void:
 
 func draw_impact(game: Node2D, bounds: Rect2) -> void:
 	var dt: float = game.clock - impact_time
-	var longer := kind in [&"ace", &"chip_in", &"eagle"]
+	var longer := kind in [&"ace", &"chip_in", &"eagle", &"birdie"]
 	var duration := 1.1 if longer else 0.80
 	if dt < 0 or dt >= duration:
 		return

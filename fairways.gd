@@ -67,7 +67,8 @@ const IllustratedClub := Rect2(17, 431, 140, 50)
 const IllustratedSwing := Rect2(165, 431, 144, 50)
 const IllustratedMeter := Rect2(20, 402, 283, 17)
 const AimGuide := Color("#f3b65c")
-const AimGrabRadius := 22.0
+const AimGrabRadius := 26.0
+const AimGrabRadiusGreen := 36.0
 const ArcadeEntry := Rect2(518, 438, 192, 48)
 const ArcadeBoardButton := Rect2(720, 438, 184, 48)
 const ArcadeBoardClose := Rect2(757, 438, 130, 46)
@@ -105,12 +106,16 @@ var score_graphic: Texture2D
 var score_graphic_until := 0.0
 var score_graphic_start := 0.0
 var footsteps := AudioStreamPlayer.new()
+var sfx_pool: Array[AudioStreamPlayer] = []
+var sfx_cursor := 0
 var storm_audio := AudioStreamPlayer.new()
 var ambient_ink := WeatherInk.new()
 var shot_fx := ShotFx.new()
 var heartbeat := Heart.new()
 var camera_fx := CameraFX.new()
 var camera_layer := CanvasLayer.new()
+var popup_layer := CanvasLayer.new()
+var popup_canvas := Node2D.new()
 var last_camera_contact := ""
 var rim_tick_at := -100.0
 var heartbeat_suspended := false
@@ -126,6 +131,12 @@ var aim_grab_offset := Vector2.ZERO
 var aim_dragging := false
 var green_zoom := 1.0
 var green_focus := Vector2.ZERO
+var green_zoom_target := 1.0
+var green_focus_target := Vector2.ZERO
+var green_zoom_mult := 1.0
+var _pinch_touches := {}
+var _pinch_start_dist := 0.0
+var _pinch_start_mult := 1.0
 var arcade := ArcadeScores.new()
 var arcade_solo := true
 var arcade_mode := ""
@@ -147,27 +158,54 @@ func _ready() -> void:
 	camera_layer.add_child(camera_fx)
 	camera_fx.shot_view = IllustratedShot.grow(-2.0)
 	camera_fx.react_now.connect(golfer_look.react)
+	popup_layer.layer = 20
+	add_child(popup_layer)
+	popup_canvas.z_index = 100
+	popup_layer.add_child(popup_canvas)
+	popup_canvas.draw.connect(_draw_score_graphic)
 	add_child(heartbeat)
 	heartbeat.tap_haptic.connect(_haptic)
 	stage.z_index = -1
 	add_child(stage)
 	stage.draw.connect(_scenery)
 	add_child(footsteps)
-	footsteps.volume_db = -9.0
+	footsteps.volume_db = -10.0
+	sfx_pool.append(footsteps)
+	for _i in range(3):
+		var p := AudioStreamPlayer.new()
+		p.volume_db = -10.0
+		add_child(p)
+		sfx_pool.append(p)
 	add_child(storm_audio)
-	storm_audio.volume_db = -19.0
-	storm_audio.stream = _tone(49, 1.60, 0.27)
-	sounds = {"strike": _impact(680, 0.09, 0.75), "miss": _rich_tone(190, 0.14, 0.45, 0.2, 0.3),
-		"putt": _rich_tone(420, 0.07, 0.12, 0.5, 0.15), "land": _impact(140, 0.12, 0.55),
-		"water": _rich_tone(85, 0.28, 0.35, 0.4, 0.0), "tree": _impact(110, 0.16, 0.65), "stone": _impact(255, 0.11, 0.84), "cup": CameraFX.cup_rattle(),
-		"celebrate": _rich_tone(920, 0.55, 0.05, 0.6, 0.0),
-		"lip": _rich_tone(480, 0.08, 0.4, 0.25, 0.2), "putt_rest": _rich_tone(160, 0.13, 0.15, 0.45, 0.0)}
+	storm_audio.volume_db = -21.0
+	storm_audio.stream = _tone(52, 1.50, 0.22)
+	sounds = {
+		"driver": _golf_strike(780.0, 0.11, 0.62, 0.28),
+		"iron": _golf_strike(610.0, 0.095, 0.56, 0.20),
+		"wedge": _golf_strike(480.0, 0.085, 0.42, 0.32),
+		"strike": _golf_strike(680.0, 0.095, 0.58, 0.22),
+		"miss": _rich_tone(185.0, 0.13, 0.36, 0.18, 0.24),
+		"putt": _putt_tap(),
+		"land": _impact(132.0, 0.11, 0.48),
+		"bunker": _sand_thud(),
+		"water": _water_splash(),
+		"tree": _impact(118.0, 0.14, 0.58),
+		"stone": _impact(265.0, 0.10, 0.72),
+		"cup": CameraFX.cup_rattle(),
+		"birdie": _chime([523.25, 659.25, 783.99], 0.42),
+		"eagle": _chime([523.25, 659.25, 783.99, 1046.5], 0.58),
+		"celebrate": _chime([587.33, 739.99, 880.0, 1174.66], 0.56),
+		"lip": _rich_tone(540.0, 0.085, 0.22, 0.32, 0.18),
+		"putt_rest": _rich_tone(165.0, 0.10, 0.08, 0.25, 0.0),
+		"ui_tick": _rich_tone(640.0, 0.035, 0.04, 0.15, 0.08),
+	}
 	g.changed.connect(func():
 		camera_fx.cancel()
 		camera_fx.shot_view = (IllustratedShot if g.hole_index in IllustratedHoles else View).grow(-2.0)
 		heartbeat_green_chain = false
 		heartbeat.reset()
-		_refresh_green_view()
+		green_zoom_mult = 1.0
+		_refresh_green_view(true)
 		_refresh_shot_view()
 		stage.queue_redraw()
 		shot_fx.clear())
@@ -184,8 +222,25 @@ func _ready() -> void:
 			heartbeat.stop()
 		if e == "lip":
 			rim_tick_at = clock
+			_haptic(14, 0.40)
+		elif e == "cup":
+			_haptic(24, 0.72)
+		elif e == "land" and g.surface(g.ball) == "Bunker":
+			_play("bunker")
+			_haptic(16, 0.35)
+		elif e in ["tree", "stone", "water"]:
+			_haptic(24, 0.50)
 		if e != "putt_rest" or had_heartbeat:
-			_play("celebrate" if e == "cup" and g.shot_outcome == &"chip_in" else e)
+			if e == "cup":
+				_play("cup")
+				if g.shot_outcome in [&"ace", &"eagle"]:
+					_play("eagle")
+				elif g.shot_outcome == &"birdie":
+					_play("birdie")
+				elif g.shot_outcome == &"chip_in":
+					_play("celebrate")
+			elif not (e == "land" and g.surface(g.ball) == "Bunker"):
+				_play(e)
 		if e == "cup" and g.state == Round.ROUND_DONE and (online == null or not online.has_match()):
 			_save_best())
 	var cfg := ConfigFile.new()
@@ -234,12 +289,13 @@ func _process(dt: float) -> void:
 		_present_shot_result(g.shot_outcome)
 	_tick_heartbeat(minf(dt,0.05))
 	golfer_look.step(dt)
-	_refresh_green_view()
+	_refresh_green_view(false, minf(dt, 0.05))
 	_refresh_shot_view()
 	if ambient_ink.tick(self, minf(dt, 0.05)) and not g.muted:
 		storm_audio.play()
 	if online != null: online.update(dt)
 	queue_redraw()
+	popup_canvas.queue_redraw()
 	if capture_at > 0.0 and clock > capture_at:
 		capture_at = -1.0
 		_capture()
@@ -249,10 +305,12 @@ func _camera_available() -> bool:
 
 func _present_shot_result(outcome: StringName) -> void:
 	if outcome in [&"ace",&"eagle",&"birdie"]:
-		var graphic := ScoreOn1 if outcome == &"ace" else ScoreEagle if outcome == &"eagle" else ScoreBirdie
+		var graphic: Texture2D = ScoreOn1 if outcome == &"ace" else ScoreEagle if outcome == &"eagle" else ScoreBirdie
 		score_graphic = graphic
 		score_graphic_start = clock
-		score_graphic_until = clock + 1.8
+		score_graphic_until = clock + 2.15
+		_haptic(34, 0.85)
+		popup_canvas.queue_redraw()
 	if outcome in [&"ace",&"eagle"]:
 		if _camera_available():
 			camera_fx.result(&"celebration",outcome,0.27)
@@ -317,10 +375,116 @@ func _impact(hz: float, duration: float, thump: float = 0.6) -> AudioStreamWAV:
 		data.encode_s16(i * 2, int(clampf(sample_value, -1.0, 1.0) * 28000.0))
 	wave.data = data
 	return wave
+func _golf_strike(hz: float, duration: float, thump: float, crisp: float) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(hz * 29.0)
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var count := int(duration * wave.mix_rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		var t := float(i) / wave.mix_rate
+		var env := smoothstep(0.0, 0.003, t) * pow(maxf(0.0, 1.0 - t / duration), 2.3)
+		var body := sin(TAU * hz * t * (1.0 - 0.35 * t)) * thump
+		var ping := sin(TAU * (hz * 2.42) * t) * crisp * exp(-t * 48.0)
+		var snap := rng.randf_range(-0.55, 0.55) * exp(-t * 85.0)
+		var val := (body + ping + snap) * env
+		data.encode_s16(i * 2, roundi(clampf(val, -1.0, 1.0) * 24500.0))
+	wave.data = data
+	return wave
+
+func _putt_tap() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 419
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var duration := 0.055
+	var count := int(duration * wave.mix_rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		var t := float(i) / wave.mix_rate
+		var env := smoothstep(0.0, 0.002, t) * exp(-t * 72.0)
+		var wood := sin(TAU * 340.0 * t) * 0.52 + sin(TAU * 890.0 * t) * 0.24
+		var click := rng.randf_range(-0.22, 0.22) * exp(-t * 140.0)
+		data.encode_s16(i * 2, roundi(clampf((wood + click) * env, -1.0, 1.0) * 21000.0))
+	wave.data = data
+	return wave
+
+func _sand_thud() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 701
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var duration := 0.17
+	var count := int(duration * wave.mix_rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var prev := 0.0
+	for i in count:
+		var t := float(i) / wave.mix_rate
+		var env := smoothstep(0.0, 0.012, t) * pow(maxf(0.0, 1.0 - t / duration), 1.9)
+		var raw := rng.randf_range(-1.0, 1.0)
+		prev = lerpf(prev, raw, 0.28)
+		var low := sin(TAU * 92.0 * t) * 0.35 * exp(-t * 28.0)
+		data.encode_s16(i * 2, roundi(clampf((prev * 0.75 + low) * env, -1.0, 1.0) * 22000.0))
+	wave.data = data
+	return wave
+
+func _water_splash() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 907
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var duration := 0.34
+	var count := int(duration * wave.mix_rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var lp := 0.0
+	for i in count:
+		var t := float(i) / wave.mix_rate
+		var env := smoothstep(0.0, 0.014, t) * pow(maxf(0.0, 1.0 - t / duration), 1.6)
+		var raw := rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, raw, 0.16 + 0.22 * exp(-t * 9.0))
+		var plop := sin(TAU * lerpf(210.0, 420.0, minf(1.0, t * 7.0)) * t) * 0.32 * exp(-t * 18.0)
+		data.encode_s16(i * 2, roundi(clampf((lp * 0.78 + plop) * env, -1.0, 1.0) * 22500.0))
+	wave.data = data
+	return wave
+
+func _chime(notes: Array, duration: float) -> AudioStreamWAV:
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var count := int(duration * wave.mix_rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var spacing := 0.075
+	for i in count:
+		var t := float(i) / wave.mix_rate
+		var sum := 0.0
+		for idx in notes.size():
+			var local_t := t - float(idx) * spacing
+			if local_t < 0.0:
+				continue
+			var hz: float = notes[idx]
+			var env := smoothstep(0.0, 0.008, local_t) * exp(-local_t * 5.8)
+			sum += (sin(TAU * hz * local_t) * 0.65 + sin(TAU * hz * 2.0 * local_t) * 0.18) * env
+		var tail := pow(maxf(0.0, 1.0 - t / duration), 0.75)
+		data.encode_s16(i * 2, roundi(clampf(sum * 0.42 * tail, -1.0, 1.0) * 24000.0))
+	wave.data = data
+	return wave
+
 func _play(key: String) -> void:
 	if not g.muted and sounds.has(key) and DisplayServer.get_name() != "headless":
-		footsteps.stream = sounds[key]
-		footsteps.play()
+		var player: AudioStreamPlayer = sfx_pool[sfx_cursor]
+		sfx_cursor = (sfx_cursor + 1) % sfx_pool.size()
+		player.stream = sounds[key]
+		player.play()
 
 func _notification(what: int) -> void:
 	match what:
@@ -373,9 +537,10 @@ func _quiet_camera() -> void:
 	if deferred_reaction != &"":
 		golfer_look.react(deferred_reaction)
 
-func _haptic(duration_ms: int, strength: float) -> void:
+func _haptic(duration_ms: int, strength: float = 0.5) -> void:
 	if heartbeat.vibrating and (OS.has_feature("android") or OS.has_feature("ios")):
-		Input.vibrate_handheld(duration_ms,strength)
+		var amp := clampf(strength if strength > 0.0 else 0.55, 0.15, 0.95)
+		Input.vibrate_handheld(clampi(duration_ms, 8, 75), amp)
 
 func _heartbeat_reason() -> int:
 	if g.hole_index != HeartbeatHole:
@@ -415,11 +580,18 @@ func _shot_contact_feedback() -> void:
 	var had_heartbeat := heartbeat.contact()
 	match g.shot_contact:
 		&"pure":
-			_play("strike")
+			var club_sfx := "driver" if g.shot_club == 0 else "iron" if g.shot_club == 1 else "wedge"
+			_play(club_sfx)
 			if not had_heartbeat:
-				_haptic(22,-1.0)
-		&"putt": _play("putt")
-		_: _play("miss")
+				_haptic(20, 0.65)
+		&"putt":
+			_play("putt")
+			if not had_heartbeat:
+				_haptic(10, 0.25)
+		_:
+			_play("miss")
+			if not had_heartbeat:
+				_haptic(24, 0.48)
 
 func _save_best() -> void:
 	var total := 0
@@ -446,17 +618,42 @@ func _input(event: InputEvent) -> void:
 	if golfer_setup.visible:
 		return
 	if event is InputEventScreenTouch:
-		if event.pressed and not event.canceled and event.index == 0:
-			_pointer_down(event.position, 0)
-		elif (not event.pressed or event.canceled) and aim_pointer == event.index:
-			aim_pointer = -2
-	elif event is InputEventScreenDrag and aim_pointer == event.index:
-		_drag_aim(event.position)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if event.pressed:
-			_pointer_down(event.position, -1)
-		elif aim_pointer == -1:
-			aim_pointer = -2
+		if event.pressed and not event.canceled:
+			_pinch_touches[event.index] = event.position
+			if _pinch_touches.size() == 2 and _on_green_zoom_active():
+				aim_pointer = -2
+				aim_dragging = false
+				var pts := _pinch_touches.values()
+				_pinch_start_dist = maxf(20.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
+				_pinch_start_mult = green_zoom_mult
+			elif event.index == 0:
+				_pointer_down(event.position, 0)
+		else:
+			_pinch_touches.erase(event.index)
+			if aim_pointer == event.index:
+				aim_pointer = -2
+				aim_dragging = false
+	elif event is InputEventScreenDrag:
+		if _pinch_touches.has(event.index):
+			_pinch_touches[event.index] = event.position
+		if _pinch_touches.size() == 2 and _on_green_zoom_active() and _pinch_start_dist > 0.0:
+			var pts := _pinch_touches.values()
+			var d: float = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+			_set_green_zoom_mult(_pinch_start_mult * (d / _pinch_start_dist))
+		elif aim_pointer == event.index:
+			_drag_aim(event.position)
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_pointer_down(event.position, -1)
+			elif aim_pointer == -1:
+				aim_pointer = -2
+				aim_dragging = false
+		elif event.pressed and _on_green_zoom_active() and map_bounds().has_point(event.position):
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_adjust_green_zoom(0.20)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_adjust_green_zoom(-0.20)
 	elif event is InputEventMouseMotion and aim_pointer == -1:
 		_drag_aim(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -481,9 +678,46 @@ func _aim_visible() -> bool:
 func _swing_active() -> bool:
 	return g.state in [Round.ARMED, Round.METER, Round.STRIKE_READY]
 
+func _on_green_zoom_active() -> bool:
+	return green_zoom > 1.01 and g.state == Round.AIM and g.surface(g.ball) == "Green"
+
+func _zoom_rects() -> Dictionary:
+	var map := map_bounds()
+	var right_x := map.end.x - 10.0
+	var y := map.position.y + 10.0
+	return {
+		"plus": Rect2(right_x - 30.0, y, 30.0, 28.0),
+		"label": Rect2(right_x - 80.0, y, 48.0, 28.0),
+		"minus": Rect2(right_x - 112.0, y, 30.0, 28.0),
+	}
+
+func _set_green_zoom_mult(mult: float) -> void:
+	green_zoom_mult = clampf(mult, 0.72, 2.40)
+	_refresh_green_view(false, 0.0)
+
+func _adjust_green_zoom(delta: float) -> void:
+	_set_green_zoom_mult(green_zoom_mult + delta)
+	_play("ui_tick")
+	_haptic(8, 0.20)
+
 func _pointer_down(at: Vector2, pointer: int) -> void:
 	if online != null and online.input_blocked(at): return
-	if _aim_visible() and at.distance_to(aim_circle()) <= AimGrabRadius:
+	if _on_green_zoom_active():
+		var zr := _zoom_rects()
+		if (zr["plus"] as Rect2).has_point(at):
+			_adjust_green_zoom(0.28)
+			return
+		if (zr["minus"] as Rect2).has_point(at):
+			_adjust_green_zoom(-0.28)
+			return
+		if (zr["label"] as Rect2).has_point(at):
+			var next_mult := 1.55 if green_zoom_mult < 1.35 else (2.15 if green_zoom_mult < 1.95 else 1.0)
+			_set_green_zoom_mult(next_mult)
+			_play("ui_tick")
+			_haptic(8, 0.20)
+			return
+	var grab_r := AimGrabRadiusGreen if green_zoom > 1.01 else AimGrabRadius
+	if _aim_visible() and at.distance_to(aim_circle()) <= grab_r:
 		aim_pointer = pointer
 		aim_grab_start = at
 		aim_grab_offset = aim_circle() - at
@@ -494,8 +728,10 @@ func _pointer_down(at: Vector2, pointer: int) -> void:
 func _drag_aim(at: Vector2) -> void:
 	if g.state != Round.AIM:
 		aim_pointer = -2
+		aim_dragging = false
 		return
-	if not aim_dragging and at.distance_to(aim_grab_start) < 3.5:
+	var threshold := 1.2 if green_zoom > 1.01 else 3.5
+	if not aim_dragging and at.distance_to(aim_grab_start) < threshold:
 		return
 	aim_dragging = true
 	var bounds := (map_bounds() if g.hole_index in IllustratedHoles else Track).grow(-12)
@@ -550,8 +786,10 @@ func tap(point: Vector2) -> void:
 		_swing_control()
 	elif club.has_point(point):
 		g.cycle_club()
+		_play("ui_tick")
+		_haptic(8, 0.20)
 
-func _refresh_green_view() -> void:
+func _refresh_green_view(immediate: bool = true, dt: float = 0.0) -> void:
 	var old_zoom := green_zoom
 	var old_focus := green_focus
 	var moving: bool = g.state in [Round.FLIGHT, Round.ROLL]
@@ -562,12 +800,32 @@ func _refresh_green_view() -> void:
 		var pin := _base_world(g.cup())
 		var player := _base_world(lie)
 		var span := (player - pin).abs()
-		green_zoom = clampf(minf(map.size.x / (span.x + 76.0), map.size.y / (span.y + 76.0)), 1.35, 3.0)
-		var edge := map.size / (2.0 * green_zoom)
-		green_focus = pin.lerp(player, 0.5).clamp(map.position + edge, map.end - edge)
+		var base_zoom := clampf(minf(map.size.x / (span.x + 68.0), map.size.y / (span.y + 68.0)), 1.35, 3.4)
+		green_zoom_target = clampf(base_zoom * green_zoom_mult, 1.35, 5.2)
+		var edge := map.size / (2.0 * green_zoom_target)
+		green_focus_target = pin.lerp(player, 0.5).clamp(map.position + edge, map.end - edge)
 	else:
-		green_zoom = 1.0
-		green_focus = Vector2.ZERO
+		green_zoom_target = 1.0
+		green_focus_target = Vector2.ZERO
+		green_zoom_mult = 1.0
+	if immediate or dt <= 0.0 or (moving and g.club == 3):
+		if moving and g.club == 3 and old_zoom > 1.0:
+			# Keep camera steady while watching the putt roll.
+			pass
+		else:
+			green_zoom = green_zoom_target
+			green_focus = green_focus_target
+	else:
+		var blend := clampf(dt * 11.0, 0.0, 1.0)
+		if green_zoom <= 1.01 and green_zoom_target > 1.01:
+			green_focus = green_focus_target
+		green_zoom = lerpf(green_zoom, green_zoom_target, blend)
+		if green_zoom_target <= 1.01:
+			if absf(green_zoom - 1.0) < 0.01:
+				green_zoom = 1.0
+				green_focus = Vector2.ZERO
+		else:
+			green_focus = green_focus.lerp(green_focus_target, blend)
 	if not is_equal_approx(old_zoom, green_zoom) or not old_focus.is_equal_approx(green_focus):
 		stage.queue_redraw()
 
@@ -802,26 +1060,24 @@ func _draw_score_graphic() -> void:
 	if score_graphic == null or clock >= score_graphic_until:
 		return
 	var elapsed := clock - score_graphic_start
-	var life := 1.8
+	var life := maxf(0.1, score_graphic_until - score_graphic_start)
 	var t := clampf(elapsed / life, 0.0, 1.0)
-	# Quick scale-up then settle, with a slight overshoot for 3D punch
-	var scale := 0.2
-	if t < 0.25:
-		scale = 0.2 + (1.15 - 0.2) * (t / 0.25)
-	elif t < 0.4:
-		scale = 1.15 - 0.15 * ((t - 0.25) / 0.15)
-	else:
-		scale = 1.0
-	var fade := 1.0 if t < 0.7 else (1.0 - (t - 0.7) / 0.3)
+	# Crisp spring pop-in then settle cleanly above all HUD and scorecard layers.
+	var pop_scale := 1.0
+	if t < 0.18:
+		pop_scale = lerpf(0.32, 1.12, smoothstep(0.0, 0.18, t))
+	elif t < 0.30:
+		pop_scale = lerpf(1.12, 1.0, (t - 0.18) / 0.12)
+	var fade := 1.0 if t < 0.76 else clampf(1.0 - (t - 0.76) / 0.24, 0.0, 1.0)
 	var tex := score_graphic
-	var base_size := Vector2(380, 128) * scale
-	# Center on the right course plate (IllustratedMap starts around x=320)
-	var course_center := IllustratedMap.position + IllustratedMap.size * 0.5
-	var pos := course_center - base_size * 0.5
-	draw_texture_rect(tex, Rect2(pos, base_size), false, Color(1,1,1,fade))
+	var base_size := Vector2(360.0, 122.0) * pop_scale
+	var center := map_bounds().get_center()
+	var rect := Rect2(center - base_size * 0.5, base_size)
+	var backdrop := rect.grow(14.0 * pop_scale)
+	panel(popup_canvas, backdrop, Color(0.07, 0.09, 0.08, 0.84 * fade), Color(0.95, 0.82, 0.48, 0.92 * fade), 18)
+	popup_canvas.draw_texture_rect(tex, rect, false, Color(1.0, 1.0, 1.0, fade))
 
 func _draw() -> void:
-	_draw_score_graphic()
 	_draw_needle_occlusion()
 
 	if g.hole_index in IllustratedHoles:
@@ -902,14 +1158,30 @@ func _draw_course() -> void:
 	var ground := world(g.ball)
 	if _aim_visible():
 		var ghost := aim_circle()
-		for i in range(1,26):
-			var p := ground.lerp(ghost,float(i)/26)
+		var on_green_zoom := green_zoom > 1.01
+		var dot_count := 30 if on_green_zoom else 26
+		for i in range(1, dot_count):
+			var p := ground.lerp(ghost, float(i) / float(dot_count))
 			if bounds.grow(-6).has_point(p):
-				draw_circle(p,1.4,Color(0.15, 0.23, 0.14, 0.77))
+				draw_circle(p, 1.5 if on_green_zoom else 1.4, Color(0.98, 0.94, 0.78, 0.72) if on_green_zoom else Color(0.15, 0.23, 0.14, 0.77))
 		if bounds.grow(-9).has_point(ghost):
-			draw_circle(ghost, 8.5, Color(0.08,0.10,0.07,0.35))
-			draw_arc(ghost,8.0,0,TAU,32,Ink,3.4,true)
-			draw_arc(ghost,8.0,0,TAU,32,AimGuide,1.9,true)
+			var ring_r := 10.5 if (on_green_zoom and aim_dragging) else (9.0 if on_green_zoom else 8.0)
+			draw_circle(ghost, ring_r + 1.0, Color(0.07, 0.10, 0.08, 0.36))
+			draw_arc(ghost, ring_r, 0, TAU, 36, Ink, 3.6, true)
+			draw_arc(ghost, ring_r, 0, TAU, 36, AimGuide, 2.1, true)
+			if on_green_zoom:
+				# Precision crosshair ticks for exact green-break alignment.
+				for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+					draw_line(ghost + dir * (ring_r - 3.0), ghost + dir * (ring_r + 4.5), Ink, 2.6, true)
+					draw_line(ghost + dir * (ring_r - 3.0), ghost + dir * (ring_r + 4.5), IllustratedPaper, 1.3, true)
+				draw_circle(ghost, 1.8, AimGuide)
+				if aim_dragging:
+					var aim_ft: float = g.aim_distance() * 3.0
+					var tag := ("%.1f ft" % aim_ft) if aim_ft < 10.0 else ("%d ft" % roundi(aim_ft))
+					var tag_w := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 12.0
+					var tag_pos := Vector2(clampf(ghost.x + 14.0, bounds.position.x + 6.0, bounds.end.x - tag_w - 6.0), clampf(ghost.y - 26.0, bounds.position.y + 44.0, bounds.end.y - 24.0))
+					panel(self, Rect2(tag_pos, Vector2(tag_w, 20.0)), Color(0.08, 0.10, 0.08, 0.88), AimGuide, 5)
+					text(tag_pos + Vector2(6.0, 14.0), tag, 11, IllustratedPaper)
 	elif g.state == Round.FLIGHT or g.state == Round.ROLL:
 		shot_fx.trail(self, bounds)
 	if g.state != Round.HOLED and g.state != Round.ROUND_DONE and bounds.grow(-3).has_point(ground):
@@ -930,29 +1202,57 @@ func _draw_course() -> void:
 	right(Vector2(909,518),("PUTTING" if g.club == 3 else "STROKE PLAY"),13,Light)
 
 func _draw_green_read(bounds: Rect2) -> void:
-	var shade := Color(0.10, 0.19, 0.12, 0.49)
-	var thin := Color(0.94, 0.91, 0.72, 0.55)
+	var shade := Color(0.06, 0.13, 0.08, 0.62)
 	for row in range(1, 15):
 		for column in range(1, 13):
 			var pos := bounds.position + Vector2(column * bounds.size.x / 13.0, row * bounds.size.y / 15.0)
 			var at := screen_to_world(pos)
-			if g.surface(at) != "Green" or at.distance_to(g.ball) < 3.0 or at.distance_to(g.cup()) < 3.0:
+			if g.surface(at) != "Green" or at.distance_to(g.ball) < 1.8 or at.distance_to(g.cup()) < 1.8:
 				continue
 			var slope: Vector2 = g.green_downhill(at)
-			var projected := world(at + slope) - pos
-			if projected.length() < 0.32:
+			var mag := slope.length()
+			if mag < 0.06:
 				continue
-			var tip := pos + projected.normalized() * clampf(6.0 + projected.length() * 2.3, 7.5, 17.0)
-			var along := pos.direction_to(tip)
-			var wing := Vector2(-along.y, along.x) * 3.0
-			var base := tip - along * 5.0
-			draw_line(pos, tip, shade, 2.6, true)
-			draw_line(pos, tip, thin, 1.1, true)
-			draw_line(base + wing, tip, shade, 1.7, true)
-			draw_line(base - wing, tip, shade, 1.7, true)
-	var badge := Rect2(bounds.position + Vector2(12, bounds.size.y - 52), Vector2(190, 38))
-	panel(self, badge, Color(0.10, 0.11, 0.09, 0.88), IllustratedEdge, 6)
-	text(badge.position + Vector2(10, 23), "GREEN READ   ·   %d ft" % roundi(g.distance() * 3.0), 13, Mint)
+			var projected := world(at + slope) - pos
+			if projected.length() < 0.25:
+				continue
+			var steep := clampf((mag - 0.20) / 0.85, 0.0, 1.0)
+			var arrow_tint := Color("#b9e28c").lerp(Color("#f4b65c"), steep)
+			arrow_tint.a = lerpf(0.58, 0.86, steep)
+			var seg_len := clampf(7.5 + mag * 11.5, 8.0, 19.0)
+			var along := projected.normalized()
+			var tail := pos - along * (seg_len * 0.42)
+			var tip := pos + along * (seg_len * 0.58)
+			var wing := Vector2(-along.y, along.x) * 3.2
+			var head_base := tip - along * 4.8
+			draw_line(tail, tip, shade, 2.8, true)
+			draw_line(tail, tip, arrow_tint, 1.35, true)
+			draw_line(head_base + wing, tip, shade, 2.2, true)
+			draw_line(head_base - wing, tip, shade, 2.2, true)
+			draw_line(head_base + wing, tip, arrow_tint, 1.25, true)
+			draw_line(head_base - wing, tip, arrow_tint, 1.25, true)
+			# Animated downhill flow bead whose speed reflects local slope steepness.
+			var flow_t := fposmod(clock * (0.45 + mag * 0.95) + float(row) * 0.19 + float(column) * 0.13, 1.0)
+			var bead := tail.lerp(tip, flow_t)
+			draw_circle(bead, 1.65, Color(arrow_tint.r, arrow_tint.g, arrow_tint.b, 0.85 * sin(flow_t * PI)))
+	var mid_slope: Vector2 = g.green_downhill(g.ball.lerp(g.cup(), 0.5))
+	var grade_pct := Round.GreenContours.grade_percent(mid_slope)
+	var dist_ft: float = g.distance() * 3.0
+	var dist_str := ("%.1f ft" % dist_ft) if dist_ft < 10.0 else ("%d ft" % roundi(dist_ft))
+	var badge_txt := "GREEN READ · %s · %.1f%%" % [dist_str, grade_pct]
+	var badge_w := maxf(212.0, font.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 20.0)
+	var badge := Rect2(bounds.position + Vector2(10, bounds.size.y - 44), Vector2(badge_w, 34))
+	panel(self, badge, Color(0.08, 0.10, 0.08, 0.90), IllustratedEdge, 8)
+	text(badge.position + Vector2(10, 21), badge_txt, 12, Mint)
+	if _on_green_zoom_active():
+		var zr := _zoom_rects()
+		for key in ["minus", "label", "plus"]:
+			var r: Rect2 = zr[key]
+			panel(self, r, Color(0.08, 0.10, 0.08, 0.90), IllustratedEdge, 7)
+			var lbl := "−" if key == "minus" else ("+" if key == "plus" else "%.1f×" % green_zoom)
+			var fs := 16 if key != "label" else 12
+			var tw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			text(Vector2(r.get_center().x - tw * 0.5, r.get_center().y + (5.5 if fs == 16 else 4.5)), lbl, fs, IllustratedPaper if key != "label" else Mint)
 
 func _draw_illustrated() -> void:
 	var dark := IllustratedInk
@@ -966,9 +1266,15 @@ func _draw_illustrated() -> void:
 	text(Vector2(27, 93), "HOLE %02d / %02d" % [g.hole_index + 1, Round.HOLES.size()], 14, Mint)
 	text(Vector2(27, 124), g.hole()["name"], 25, ivory)
 	text(Vector2(27, 153), "PAR %d   STROKES %d" % [g.hole()["par"], g.strokes], 13, ivory)
-	right(Vector2(297, 106), "%d yd" % roundi(g.distance()), 24, ivory)
+	var on_green: bool = g.surface(g.ball) == "Green" or g.club == 3
+	var pin_ft: float = g.distance() * 3.0
+	var pin_readout := (("%.1f ft" % pin_ft) if pin_ft < 10.0 else ("%d ft" % roundi(pin_ft))) if on_green else ("%d yd" % roundi(g.distance()))
+	right(Vector2(297, 106), pin_readout, 23, ivory)
 	var elevation: int = roundi(g.elevation_to(g.cup()))
-	if elevation != 0:
+	if on_green:
+		var g_grade: float = Round.GreenContours.grade_percent(g.green_downhill(g.ball.lerp(g.cup(), 0.5)))
+		right(Vector2(297, 129), "BREAK %.1f%%" % g_grade, 11, AimGuide if g_grade >= 2.2 else Mint)
+	elif elevation != 0:
 		right(Vector2(297, 129), "%s %d ft" % ["↑" if elevation > 0 else "↓", absi(elevation)], 12, Mint)
 	right(Vector2(297, 153), "WIND %d mph" % roundi(g.wind().length()), 12, ivory)
 	var conditions: String = Round.WeatherState.NAMES[g.weather.kind].to_upper()
@@ -1036,13 +1342,15 @@ func _draw_illustrated() -> void:
 		status.clear()
 		status.add_string(g.message, font, 11)
 	status.draw(get_canvas_item(), Vector2(24, 494), ivory)
-	text(Vector2(24, 521), "%s  ·  %s" % [conditions, turf], 10, AimGuide if g.weather.wetness else Light)
+	text(Vector2(24, 520), "%s · %s" % [conditions, turf], 10, AimGuide if g.weather.wetness else Light)
+	if g.best > 0:
+		right(Vector2(302, 520), "BEST %d" % g.best, 10, Light)
 	if g.aim_yards > 0.0 and g.state in [Round.AIM, Round.ARMED, Round.METER]:
 		var aim_delta: int = roundi(g.elevation_to(g.ball + g.aim * g.aim_distance()))
-		var grade := "" if aim_delta == 0 else " · %s %d ft" % ["↑" if aim_delta > 0 else "↓",absi(aim_delta)]
-		text(Vector2(24, 538), "AIM %d yd%s  ·  REF %d%%" % [roundi(g.aim_yards), grade, roundi(g.advice()*100)], 11, AimGuide)
-	if g.best > 0:
-		right(Vector2(304, 538), "BEST %d STROKES" % g.best, 12, ivory)
+		var grade := "" if (aim_delta == 0 or on_green) else " · %s %d ft" % ["↑" if aim_delta > 0 else "↓", absi(aim_delta)]
+		var aim_ft: float = g.aim_yards * 3.0
+		var aim_str := (("%.1f ft" % aim_ft) if aim_ft < 10.0 else ("%d ft" % roundi(aim_ft))) if on_green else ("%d yd" % roundi(g.aim_yards))
+		text(Vector2(24, 539), "AIM %s%s · REF %d%%" % [aim_str, grade, roundi(g.advice() * 100.0)], 11, AimGuide)
 
 func _draw_golfer() -> void:
 	# Procedural golfer and scenery for holes that use the original renderer.
@@ -1171,21 +1479,32 @@ func _draw_score() -> void:
 	if g.state == Round.ROUND_DONE and arcade_solo and not arcade_mode.is_empty():
 		_draw_arcade()
 		return
-	panel(self,Rect2(500,104,394,325),Color("#1b1e20"),Color("#9bbe87"),18)
-	text(Vector2(523,138),g.message.to_upper(),21,Yellow)
-	text(Vector2(523,161),"SCORECARD",13,Mint)
+	var card := Rect2(496, 86, 404, 344)
+	panel(self, card, Color(0.09, 0.11, 0.11, 0.96), Color("#9bbe87"), 16)
+	text(Vector2(518, 118), g.message.to_upper(), 21, Yellow)
+	right(Vector2(878, 116), "SCORECARD", 12, Mint)
+	draw_line(Vector2(518, 128), Vector2(878, 128), Color("#39443e"), 1.0)
 	var total := 0
 	var total_par := 0
-	for i in range(g.scores.size()):
+	var count: int = g.scores.size()
+	var row_h := 13.8 if count > 12 else 17.5
+	var fs := 11 if count > 12 else 13
+	for i in range(count):
 		var score: int = g.scores[i]
 		var h := Round.HOLES[i]
-		var y := 180.0 + i * 12.8
-		text(Vector2(523,y),"%d   %s" % [i+1,h["name"]],13)
-		right(Vector2(869,y),"%d  /  PAR %d" % [score,h["par"]],13,Light)
+		var par: int = h["par"]
+		var y := 146.0 + i * row_h
+		if i % 2 == 1:
+			draw_rect(Rect2(514, y - row_h + 3.0, 368, row_h), Color(1.0, 1.0, 1.0, 0.035))
+		var score_tint := AimGuide if score <= par - 2 else Mint if score == par - 1 else Paper if score == par else Color("#e39582")
+		text(Vector2(520, y), "%02d  %s" % [i + 1, h["name"]], fs, IllustratedPaper)
+		right(Vector2(876, y), "%d  /  PAR %d" % [score, par], fs, score_tint)
 		total += score
-		total_par += h["par"]
-	var delta := total-total_par
-	text(Vector2(523,418),"TOTAL   %d   ·   %s" % [total,"EVEN" if delta == 0 else ("%+d" % delta)],20,Mint)
+		total_par += par
+	var delta := total - total_par
+	draw_line(Vector2(518, 396), Vector2(878, 396), Color("#39443e"), 1.0)
+	text(Vector2(520, 419), "TOTAL  %d" % total, 19, IllustratedPaper)
+	right(Vector2(876, 419), "EVEN" if delta == 0 else ("%+d TO PAR" % delta), 16, Mint if delta <= 0 else AimGuide)
 	if g.state == Round.ROUND_DONE and arcade_solo:
 		_draw_arcade()
 

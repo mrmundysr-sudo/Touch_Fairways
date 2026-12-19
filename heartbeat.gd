@@ -8,7 +8,7 @@ const SECOND_TAP := 0.15
 const WARMUP := 0.34
 const TEE_GAIN := 36.0
 const PUTT_GAIN := 24.0
-const AUDIO_CEILING_DB := -2.0
+const AUDIO_CEILING_DB := -7.5
 const RIM_ALPHA_LIMIT := 0.96
 
 var enabled := true

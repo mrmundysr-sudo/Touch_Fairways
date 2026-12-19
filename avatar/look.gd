@@ -342,14 +342,14 @@ func watch() -> void:
 func react(outcome: StringName) -> void:
 	if view_mode != 1:
 		return
-	if outcome in [&"ace", &"eagle", &"chip_in", &"holed", &"close", &"green"]:
+	if outcome in [&"ace", &"eagle", &"birdie", &"chip_in", &"holed", &"close", &"green"]:
 		expression = 1
 	elif outcome in [&"water", &"out_of_bounds", &"bunker", &"pickup", &"near_miss"]:
 		expression = -1
 	else:
 		expression = 0
 	view_mode = 2
-	big_reaction = outcome in [&"ace", &"eagle", &"chip_in"]
+	big_reaction = outcome in [&"ace", &"eagle", &"birdie", &"chip_in"]
 	outcome_time = 1.08 if big_reaction else 0.85
 	fallback_lift = _fallback_expression(expression)
 	avatar_clock = 0.0
