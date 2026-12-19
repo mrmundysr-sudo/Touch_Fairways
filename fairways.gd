@@ -699,6 +699,17 @@ func ellipse(n: CanvasItem, at: Vector2, radius: Vector2, tint: Color, jitter: f
 		ring.append(at+Vector2(cos(a),sin(a))*radius*warp)
 	n.draw_colored_polygon(ring,tint)
 
+
+func _draw_needle_occlusion() -> void:
+	if g.hole_index != 14 or g.strokes == 0:
+		return
+	if not NeedleGate.rock_occludes_view(g.ball):
+		return
+	# Soft dark band suggesting the rock edge partially blocking the view from beyond the arch
+	var map := LandscapeCourseMap
+	var band := Rect2(map.position.x + map.size.x * 0.15, map.position.y + map.size.y * 0.42, map.size.x * 0.70, 28)
+	draw_rect(band, Color(0.12, 0.10, 0.08, 0.55))
+	draw_line(band.position, band.position + Vector2(band.size.x, 0), Color(0.25, 0.22, 0.18, 0.7), 3.0)
 func _draw_course_plate(plate: Texture2D, source: Rect2) -> void:
 	var map := map_bounds()
 	if green_zoom <= 1.0:
@@ -811,6 +822,7 @@ func _draw_score_graphic() -> void:
 
 func _draw() -> void:
 	_draw_score_graphic()
+	_draw_needle_occlusion()
 
 	if g.hole_index in IllustratedHoles:
 		_draw_illustrated()

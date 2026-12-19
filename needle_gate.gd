@@ -63,10 +63,23 @@ func elevation_feet(point: Vector2) -> float:
 
 func blocks_flight(point: Vector2, clearance_feet: float) -> bool:
 	var at := world_to_art(point)
-	# Test the stone above the ground footprint, independently of its projected face.
-	if at.y < 550.0 or at.y > 620.0 or at.x < 120.0 or at.x > 1015.0:
+	# Stone arch roughly centered over the fairway throat.
+	# Opening is lower in the middle; stone blocks above the opening and outside the span.
+	if at.y < 480.0 or at.y > 680.0 or at.x < 280.0 or at.x > 980.0:
 		return false
-	var span := 1.0 - absf((at.x - 520.0) / 186.0)
-	var opening := 86.0 * sqrt(maxf(0.0, span))
-	var top := 116.0 if span > 0.0 else 103.0
-	return clearance_feet >= opening and clearance_feet <= top
+	var mid_x := 620.0
+	var half_span := 210.0
+	var dx := absf(at.x - mid_x) / half_span
+	if dx > 1.0:
+		# Outside the arch span — solid rock if high enough
+		return clearance_feet > 40.0 and clearance_feet < 140.0
+	# Inside the arch: opening height is highest in the center
+	var opening_height := 95.0 * (1.0 - dx * dx)
+	var rock_top := 150.0
+	# Block if the ball is above the opening (hitting stone) but below the top of the rock
+	return clearance_feet > opening_height and clearance_feet < rock_top
+
+func rock_occludes_view(from: Vector2) -> bool:
+	# True when the ball is past the arch and looking back toward the tee side
+	var at := world_to_art(from)
+	return at.y < 520.0
