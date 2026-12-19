@@ -1,5 +1,7 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const SwitchbackShelf = preload("res://switchback_shelf.gd")
+const FinalCarry = preload("res://final_carry.gd")
 const CatchBasin = preload("res://catch_basin.gd")
 const NeedleGate = preload("res://needle_gate.gd")
 const DownlookRidge = preload("res://downlook_ridge.gd")
@@ -60,7 +62,11 @@ const HOLES: Array[Dictionary] = [
 	{"name":"Needle Gate","par":4,"tee":Vector2.ZERO,
 	"cup":(NeedleGate.CUP - NeedleGate.TEE) / NeedleGate.PIXELS_PER_YARD,"wind":Vector2(1,-1)},
 	{"name":"Catch Basin","par":3,"tee":Vector2.ZERO,
-	"cup":(CatchBasin.CUP - CatchBasin.TEE) / CatchBasin.PIXELS_PER_YARD,"wind":Vector2(-2,1)}
+	"cup":(CatchBasin.CUP - CatchBasin.TEE) / CatchBasin.PIXELS_PER_YARD,"wind":Vector2(-2,1)},
+	{"name":"Switchback Shelf","par":5,"tee":Vector2.ZERO,
+	"cup":(SwitchbackShelf.CUP - SwitchbackShelf.TEE) / SwitchbackShelf.PIXELS_PER_YARD,"wind":Vector2(3,-2)},
+	{"name":"Final Carry","par":5,"tee":Vector2.ZERO,
+	"cup":(FinalCarry.CUP - FinalCarry.TEE) / FinalCarry.PIXELS_PER_YARD,"wind":Vector2(9,-6)}
 ]
 const CLUBS: Array[Dictionary] = [
 	{"name":"Driver","range":250.0,"lift":39.0,"roll":0.115},
@@ -78,6 +84,8 @@ const MISS_RANGE := 0.25
 const CONTACT_TIME := 0.39
 var pinewater_isle := PinewaterIsle.new()
 var cedar_run := CedarRun.new()
+var switchback_shelf := SwitchbackShelf.new()
+var final_carry := FinalCarry.new()
 var catch_basin := CatchBasin.new()
 var needle_gate := NeedleGate.new()
 var downlook_ridge := DownlookRidge.new()
@@ -234,6 +242,8 @@ func _set_defaults() -> void:
 			12: landing_target = SandstoneDivide.art_to_world(SandstoneDivide.LANDING)
 			13: landing_target = DownlookRidge.art_to_world(DownlookRidge.LANDING)
 			14: landing_target = NeedleGate.art_to_world(NeedleGate.LANDING)
+			16: landing_target = SwitchbackShelf.art_to_world(SwitchbackShelf.LANDING)
+			17: landing_target = FinalCarry.art_to_world(FinalCarry.LANDING)
 		if landing_target != Vector2.ZERO:
 			aim = (landing_target - ball).normalized()
 			aim_yards = ball.distance_to(landing_target)
@@ -361,6 +371,8 @@ func _course_terrain() -> RefCounted:
 		13: return downlook_ridge
 		14: return needle_gate
 		15: return catch_basin
+		16: return switchback_shelf
+		17: return final_carry
 	return null
 
 func tree_canopy(p: Vector2) -> Vector2:

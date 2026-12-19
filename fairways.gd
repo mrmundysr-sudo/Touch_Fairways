@@ -19,11 +19,15 @@ const AlderPlate = preload("res://art/alder-crossing.png")
 const CopperRidge = preload("res://copper_ridge.gd")
 const CopperPlate = preload("res://art/copper-ridge.png")
 const PortraitCourseMap := Rect2(402, 0, 481, 560)
-const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
 const PinewaterIsle = preload("res://pinewater_isle.gd")
 const PinewaterPlate = preload("res://art/pinewater-isle.png")
 const CedarRun = preload("res://cedar_run.gd")
 const CedarPlate = preload("res://art/cedar-run.png")
+const SwitchbackShelf = preload("res://switchback_shelf.gd")
+const SwitchbackPlate = preload("res://art/switchback-shelf.webp")
+const FinalCarry = preload("res://final_carry.gd")
+const FinalCarryPlate = preload("res://art/final-carry.webp")
 const CatchBasin = preload("res://catch_basin.gd")
 const BasinPlate = preload("res://art/catch-basin.webp")
 const NeedleGate = preload("res://needle_gate.gd")
@@ -620,6 +624,10 @@ func _base_world(p: Vector2) -> Vector2:
 		return LandscapeCourseMap.position + NeedleGate.world_to_art(p) * LandscapeCourseMap.size / NeedleGate.SIZE
 	if g.hole_index == 15:
 		return LandscapeCourseMap.position + CatchBasin.world_to_art(p) * LandscapeCourseMap.size / CatchBasin.SIZE
+	if g.hole_index == 16:
+		return LandscapeCourseMap.position + SwitchbackShelf.world_to_art(p) * LandscapeCourseMap.size / SwitchbackShelf.SIZE
+	if g.hole_index == 17:
+		return LandscapeCourseMap.position + FinalCarry.world_to_art(p) * LandscapeCourseMap.size / FinalCarry.SIZE
 	return WorldOrigin + p * Scale
 
 func _base_screen_to_world(point: Vector2) -> Vector2:
@@ -655,10 +663,14 @@ func _base_screen_to_world(point: Vector2) -> Vector2:
 		return NeedleGate.art_to_world((point - LandscapeCourseMap.position) * NeedleGate.SIZE / LandscapeCourseMap.size)
 	if g.hole_index == 15:
 		return CatchBasin.art_to_world((point - LandscapeCourseMap.position) * CatchBasin.SIZE / LandscapeCourseMap.size)
+	if g.hole_index == 16:
+		return SwitchbackShelf.art_to_world((point - LandscapeCourseMap.position) * SwitchbackShelf.SIZE / LandscapeCourseMap.size)
+	if g.hole_index == 17:
+		return FinalCarry.art_to_world((point - LandscapeCourseMap.position) * FinalCarry.SIZE / LandscapeCourseMap.size)
 	return (point - WorldOrigin) / Scale
 
 func map_bounds() -> Rect2:
-	if g.hole_index in [9, 10, 11, 12, 13, 14, 15]:
+	if g.hole_index >= 9:
 		return LandscapeCourseMap
 	return PortraitCourseMap if g.hole_index != 0 else IllustratedMap
 
@@ -700,7 +712,11 @@ func _draw_course_plate(plate: Texture2D, source: Rect2) -> void:
 func _scenery() -> void:
 	if g.hole_index in IllustratedHoles:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
-		if g.hole_index == 15:
+		if g.hole_index == 17:
+			_draw_course_plate(FinalCarryPlate, Rect2(Vector2.ZERO, FinalCarryPlate.get_size()))
+		elif g.hole_index == 16:
+			_draw_course_plate(SwitchbackPlate, Rect2(Vector2.ZERO, SwitchbackPlate.get_size()))
+		elif g.hole_index == 15:
 			_draw_course_plate(BasinPlate, Rect2(Vector2.ZERO, BasinPlate.get_size()))
 		elif g.hole_index == 14:
 			_draw_course_plate(NeedlePlate, Rect2(Vector2.ZERO, NeedlePlate.get_size()))
@@ -1151,9 +1167,9 @@ func _draw_score() -> void:
 	for i in range(g.scores.size()):
 		var score: int = g.scores[i]
 		var h := Round.HOLES[i]
-		var y := 185.0 + i * 14.0
-		text(Vector2(523,y),"%d   %s" % [i+1,h["name"]],15)
-		right(Vector2(869,y),"%d  /  PAR %d" % [score,h["par"]],15,Light)
+		var y := 180.0 + i * 12.8
+		text(Vector2(523,y),"%d   %s" % [i+1,h["name"]],13)
+		right(Vector2(869,y),"%d  /  PAR %d" % [score,h["par"]],13,Light)
 		total += score
 		total_par += h["par"]
 	var delta := total-total_par
