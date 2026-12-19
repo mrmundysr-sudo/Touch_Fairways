@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cbmjjdqr5fjd1"
-path="res://.godot/imported/pinewater-isle.png-bfc00ba2d608c0c188661d75ba0f6ce0.ctex"
+path.bptc="res://.godot/imported/pinewater-isle.png-bfc00ba2d608c0c188661d75ba0f6ce0.bptc.ctex"
+path.astc="res://.godot/imported/pinewater-isle.png-bfc00ba2d608c0c188661d75ba0f6ce0.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/pinewater-isle.png"
-dest_files=["res://.godot/imported/pinewater-isle.png-bfc00ba2d608c0c188661d75ba0f6ce0.ctex"]
+dest_files=["res://.godot/imported/pinewater-isle.png-bfc00ba2d608c0c188661d75ba0f6ce0.bptc.ctex", "res://.godot/imported/pinewater-isle.png-bfc00ba2d608c0c188661d75ba0f6ce0.astc.ctex"]
 
 [params]
 

@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://6qj18lg5bgjc"
-path="res://.godot/imported/quarry-shelf.png-427856bc685fe7c60adf140e0a2d606f.ctex"
+path.bptc="res://.godot/imported/quarry-shelf.png-427856bc685fe7c60adf140e0a2d606f.bptc.ctex"
+path.astc="res://.godot/imported/quarry-shelf.png-427856bc685fe7c60adf140e0a2d606f.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/quarry-shelf.png"
-dest_files=["res://.godot/imported/quarry-shelf.png-427856bc685fe7c60adf140e0a2d606f.ctex"]
+dest_files=["res://.godot/imported/quarry-shelf.png-427856bc685fe7c60adf140e0a2d606f.bptc.ctex", "res://.godot/imported/quarry-shelf.png-427856bc685fe7c60adf140e0a2d606f.astc.ctex"]
 
 [params]
 

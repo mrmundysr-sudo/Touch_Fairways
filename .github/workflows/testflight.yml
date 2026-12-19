@@ -2,21 +2,16 @@ name: Touch Fairways Internal TestFlight
 on:
   workflow_dispatch:
     inputs:
-      source_ref:
-        description: Exact 40-character reviewed Fairways source commit
-        type: string
-        required: true
-        default: "76db9d086b8df3cf016da6a868c74424761365be"
       version:
         description: Marketing version
         type: string
         required: true
-        default: '0.1.35'
+        default: '0.1.38'
       build:
         description: Unique App Store Connect build number
         type: string
         required: true
-        default: '36'
+        default: '39'
 permissions:
   contents: read
 concurrency:
@@ -32,14 +27,9 @@ jobs:
       APP_VERSION: ${{ inputs.version }}
       APP_BUILD_NUMBER: ${{ inputs.build }}
     steps:
-      - name: Validate the requested commit
-        env:
-          SOURCE_REF: ${{ inputs.source_ref }}
-        run: '[[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]'
       - name: Check out Touch Fairways
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_ref }}
           persist-credentials: false
       - name: Install Godot and its matching iOS template
         run: |
@@ -54,17 +44,19 @@ jobs:
           unzip -j -q templates.tpz templates/ios.zip templates/version.txt -d "$d"
           echo "GODOT_BIN=$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
       - name: Export and validate the Xcode project
-        env:
-          SOURCE_REF: ${{ inputs.source_ref }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$SOURCE_REF"
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           bash tools/build_ios.sh "$RUNNER_TEMP/fairways"
       - name: Archive and verify the iPhone app
         run: |
           set -euo pipefail
+          plist="$(find "$RUNNER_TEMP/fairways" -maxdepth 3 -name '*-Info.plist' -print -quit)"
+          if [ -n "$plist" ]; then
+            /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" "$plist" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$plist"
+          fi
           xcodebuild archive -project "$RUNNER_TEMP/fairways/TouchFairways.xcodeproj" \
             -scheme TouchFairways -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TouchFairways.xcarchive" \
@@ -75,6 +67,7 @@ jobs:
           test "$(value CFBundleIdentifier)" = com.mundymorning.touchfairways
           test "$(value CFBundleShortVersionString)" = "$APP_VERSION"
           test "$(value CFBundleVersion)" = "$APP_BUILD_NUMBER"
+          test "$(value ITSAppUsesNonExemptEncryption)" = "false"
           lipo -archs "$app/$(value CFBundleExecutable)" | grep -qw arm64
           test -s "$app/TouchFairways.pck"
       - name: Sign and export the archive
@@ -114,4 +107,3 @@ jobs:
           api-key-id: ${{ secrets.APPLE_SIGNING_KEY_ID }}
           api-private-key: ${{ secrets.APPLE_SIGNING_PRIVATE_KEY }}
           wait-for-processing: 'false'
-

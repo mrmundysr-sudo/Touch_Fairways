@@ -517,7 +517,7 @@ func _prepare_putt(reach: float) -> void:
 	var sim_vel := putt_vel
 	var sim_t := 0.0
 	var h := 0.025
-	while sim_t < 6.0 and sim_vel.length() >= 0.08:
+	while sim_t < 5.5 and sim_vel.length() >= 0.08:
 		var down := green_downhill(sim_pos) if surface(sim_pos) == "Green" else Vector2.ZERO
 		var spd := sim_vel.length()
 		var slow_bias := 1.0 + 0.55 / (1.0 + spd * 0.35)
@@ -751,7 +751,7 @@ func _step_putt_roll(dt: float) -> void:
 		if _near_fast_lip and not _heard_lip and ball.distance_to(pin) > PUTT_CUP_RADIUS and ball.distance_to(pin) > old.distance_to(pin):
 			_heard_lip = true
 			event.emit("lip")
-		if putt_vel.length() < 0.06 or putt_sim_time >= 8.5:
+		if putt_vel.length() < 0.06 or putt_sim_time >= 5.5:
 			putt_vel = Vector2.ZERO
 			if not _heard_lip:
 				event.emit("putt_rest")

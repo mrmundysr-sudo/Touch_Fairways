@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dqpc4jxlosayb"
-path="res://.godot/imported/green-shot-view.png-8e051e866dcf8232ffcdd9d41df377a9.ctex"
+path.bptc="res://.godot/imported/green-shot-view.png-8e051e866dcf8232ffcdd9d41df377a9.bptc.ctex"
+path.astc="res://.godot/imported/green-shot-view.png-8e051e866dcf8232ffcdd9d41df377a9.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/green-shot-view.png"
-dest_files=["res://.godot/imported/green-shot-view.png-8e051e866dcf8232ffcdd9d41df377a9.ctex"]
+dest_files=["res://.godot/imported/green-shot-view.png-8e051e866dcf8232ffcdd9d41df377a9.bptc.ctex", "res://.godot/imported/green-shot-view.png-8e051e866dcf8232ffcdd9d41df377a9.astc.ctex"]
 
 [params]
 

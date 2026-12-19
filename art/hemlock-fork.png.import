@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://daigeoe07fa3p"
-path="res://.godot/imported/hemlock-fork.png-e39dcf977d81abac12da3a6cc5981062.ctex"
+path.bptc="res://.godot/imported/hemlock-fork.png-e39dcf977d81abac12da3a6cc5981062.bptc.ctex"
+path.astc="res://.godot/imported/hemlock-fork.png-e39dcf977d81abac12da3a6cc5981062.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/hemlock-fork.png"
-dest_files=["res://.godot/imported/hemlock-fork.png-e39dcf977d81abac12da3a6cc5981062.ctex"]
+dest_files=["res://.godot/imported/hemlock-fork.png-e39dcf977d81abac12da3a6cc5981062.bptc.ctex", "res://.godot/imported/hemlock-fork.png-e39dcf977d81abac12da3a6cc5981062.astc.ctex"]
 
 [params]
 

@@ -1,38 +1,38 @@
 extends RefCounted
 
 # Coordinates measured on the approved 1672 × 941 Pine Bend illustration.
-const ART_SIZE := Vector2(1254.0, 1253.3)
-const ORIGIN := Vector2(970.0, 19.6)
+const ART_SIZE := Vector2(1672, 941)
+const ORIGIN := Vector2(1120, 17)
 const YARD := Vector2(1.8125, 1.8624)
-const TEE := Vector2(917.1, 933.7)
-const CUP := Vector2(995.1, 144.3)
+const TEE := Vector2(1059, 809)
+const CUP := Vector2(1149, 125)
 
-const GREEN := [Vector2(892.9, 147.7), Vector2(906.7, 116.6), Vector2(944.8, 95.8),
-	Vector2(989.0, 91.2), Vector2(1030.6, 99.3), Vector2(1055.7, 121.2), Vector2(1060.9, 146.6),
-	Vector2(1046.2, 169.7), Vector2(1008.9, 188.1), Vector2(963.0, 193.9), Vector2(918.9, 178.9)]
-const POND := [Vector2(1086.9, 405.1), Vector2(1129.3, 369.3), Vector2(1172.6, 354.3),
-	Vector2(1217.6, 362.4), Vector2(1272.2, 391.2), Vector2(1312.0, 433.9), Vector2(1299.0, 475.5),
-	Vector2(1267.9, 509.0), Vector2(1241.9, 541.3), Vector2(1230.6, 585.1), Vector2(1209.8, 634.8),
-	Vector2(1179.5, 653.2), Vector2(1139.7, 627.8), Vector2(1101.6, 602.4), Vector2(1072.1, 558.6),
-	Vector2(1054.0, 515.9), Vector2(1058.3, 468.6), Vector2(1078.2, 440.9)]
-const LOWER_SAND := [Vector2(686.8, 526.3), Vector2(715.3, 510.1), Vector2(748.2, 514.7),
-	Vector2(776.0, 532.0), Vector2(789.8, 558.6), Vector2(783.8, 586.3), Vector2(760.4, 608.2),
-	Vector2(735.3, 622.1), Vector2(710.1, 617.4), Vector2(685.9, 602.4), Vector2(683.3, 593.2),
-	Vector2(697.2, 577.0), Vector2(713.6, 567.8), Vector2(712.7, 555.1), Vector2(695.4, 542.4)]
-const UPPER_SAND := [Vector2(1033.2, 192.7), Vector2(1046.2, 176.6), Vector2(1064.3, 166.2),
-	Vector2(1074.7, 151.2), Vector2(1092.9, 151.2), Vector2(1110.2, 166.2), Vector2(1110.2, 183.5),
-	Vector2(1092.9, 204.3), Vector2(1071.3, 212.4), Vector2(1045.3, 207.7)]
-const FAIRWAY := [Vector2(885.9, 136.2), Vector2(920.6, 102.7), Vector2(995.1, 83.1),
-	Vector2(1056.6, 101.6), Vector2(1121.5, 176.6), Vector2(1151.0, 238.9), Vector2(1168.3, 304.7),
-	Vector2(1143.2, 349.7), Vector2(1100.7, 387.8), Vector2(1080.8, 432.8), Vector2(1053.1, 481.3),
-	Vector2(1043.6, 524.0), Vector2(1054.0, 574.7), Vector2(1042.7, 648.6), Vector2(1037.5, 709.8),
-	Vector2(1065.2, 783.6), Vector2(1060.9, 835.6), Vector2(1021.0, 892.1), Vector2(1008.1, 962.5),
-	Vector2(966.5, 992.5), Vector2(899.8, 1005.2), Vector2(840.0, 978.7), Vector2(818.4, 919.8),
-	Vector2(805.4, 848.3), Vector2(789.0, 810.2), Vector2(762.1, 773.2), Vector2(721.4, 745.5),
-	Vector2(682.4, 695.9), Vector2(668.6, 657.8), Vector2(683.3, 615.1), Vector2(680.7, 540.1),
-	Vector2(691.1, 503.2), Vector2(735.3, 467.4), Vector2(789.0, 439.7), Vector2(849.6, 401.6),
-	Vector2(896.3, 360.1), Vector2(916.3, 313.9), Vector2(891.1, 267.7), Vector2(844.4, 241.2),
-	Vector2(829.7, 225.0), Vector2(848.7, 178.9)]
+const GREEN := [Vector2(1031, 128), Vector2(1047, 101), Vector2(1091, 83),
+	Vector2(1142, 79), Vector2(1190, 86), Vector2(1219, 105), Vector2(1225, 127),
+	Vector2(1208, 147), Vector2(1165, 163), Vector2(1112, 168), Vector2(1061, 155)]
+const POND := [Vector2(1255, 351), Vector2(1304, 320), Vector2(1354, 307),
+	Vector2(1406, 314), Vector2(1469, 339), Vector2(1515, 376), Vector2(1500, 412),
+	Vector2(1464, 441), Vector2(1434, 469), Vector2(1421, 507), Vector2(1397, 550),
+	Vector2(1362, 566), Vector2(1316, 544), Vector2(1272, 522), Vector2(1238, 484),
+	Vector2(1217, 447), Vector2(1222, 406), Vector2(1245, 382)]
+const LOWER_SAND := [Vector2(793, 456), Vector2(826, 442), Vector2(864, 446),
+	Vector2(896, 461), Vector2(912, 484), Vector2(905, 508), Vector2(878, 527),
+	Vector2(849, 539), Vector2(820, 535), Vector2(792, 522), Vector2(789, 514),
+	Vector2(805, 500), Vector2(824, 492), Vector2(823, 481), Vector2(803, 470)]
+const UPPER_SAND := [Vector2(1193, 167), Vector2(1208, 153), Vector2(1229, 144),
+	Vector2(1241, 131), Vector2(1262, 131), Vector2(1282, 144), Vector2(1282, 159),
+	Vector2(1262, 177), Vector2(1237, 184), Vector2(1207, 180)]
+const FAIRWAY := [Vector2(1023, 118), Vector2(1063, 89), Vector2(1149, 72),
+	Vector2(1220, 88), Vector2(1295, 153), Vector2(1329, 207), Vector2(1349, 264),
+	Vector2(1320, 303), Vector2(1271, 336), Vector2(1248, 375), Vector2(1216, 417),
+	Vector2(1205, 454), Vector2(1217, 498), Vector2(1204, 562), Vector2(1198, 615),
+	Vector2(1230, 679), Vector2(1225, 724), Vector2(1179, 773), Vector2(1164, 834),
+	Vector2(1116, 860), Vector2(1039, 871), Vector2(970, 848), Vector2(945, 797),
+	Vector2(930, 735), Vector2(911, 702), Vector2(880, 670), Vector2(833, 646),
+	Vector2(788, 603), Vector2(772, 570), Vector2(789, 533), Vector2(786, 468),
+	Vector2(798, 436), Vector2(849, 405), Vector2(911, 381), Vector2(981, 348),
+	Vector2(1035, 312), Vector2(1058, 272), Vector2(1029, 232), Vector2(975, 209),
+	Vector2(958, 195), Vector2(980, 155)]
 
 var lies := {
 	"Water": PackedVector2Array(POND),
@@ -62,17 +62,17 @@ func surface(point: Vector2) -> String:
 
 ## Traced stand footprints from the approved course illustration.
 const TreeTrace = preload("res://course_terrain_trace.gd")
-const TREE_STANDS := [[Vector2(577.6, 223.9),Vector2(50.2, 60.0),69.0],
-	[Vector2(603.6, 520.5),Vector2(51.1, 50.8),64.0],
-	[Vector2(570.7, 789.4),Vector2(64.1, 57.7),64.0],
-	[Vector2(756.9, 407.4),Vector2(54.6, 64.6),55.0],
-	[Vector2(789.8, 286.2),Vector2(43.3, 46.2),48.0],
-	[Vector2(1223.7, 382.0),Vector2(51.1, 50.8),62.0],
-	[Vector2(1373.5, 428.2),Vector2(57.2, 54.2),66.0],
-	[Vector2(1281.7, 814.8),Vector2(59.8, 62.3),70.0],
-	[Vector2(1220.2, 982.1),Vector2(50.2, 62.3),65.0],
-	[Vector2(1427.2, 885.2),Vector2(64.1, 64.6),72.0],
-	[Vector2(1124.1, 173.1),Vector2(44.2, 49.6),48.0]]
+const TREE_STANDS := [[Vector2(667,194),Vector2(58,52),69.0],
+	[Vector2(697,451),Vector2(59,44),64.0],
+	[Vector2(659,684),Vector2(74,50),64.0],
+	[Vector2(874,353),Vector2(63,56),55.0],
+	[Vector2(912,248),Vector2(50,40),48.0],
+	[Vector2(1413,331),Vector2(59,44),62.0],
+	[Vector2(1586,371),Vector2(66,47),66.0],
+	[Vector2(1480,706),Vector2(69,54),70.0],
+	[Vector2(1409,851),Vector2(58,54),65.0],
+	[Vector2(1648,767),Vector2(74,56),72.0],
+	[Vector2(1298,150),Vector2(51,43),48.0]]
 
 func tree_canopy(point: Vector2) -> Vector2:
 	return TreeTrace.canopy_at(world_to_art(point), TREE_STANDS)

@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c25knadt54r0j"
-path="res://.godot/imported/copper-ridge.png-8cc4df216205117641f75ecb45539fd6.ctex"
+path.bptc="res://.godot/imported/copper-ridge.png-8cc4df216205117641f75ecb45539fd6.bptc.ctex"
+path.astc="res://.godot/imported/copper-ridge.png-8cc4df216205117641f75ecb45539fd6.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/copper-ridge.png"
-dest_files=["res://.godot/imported/copper-ridge.png-8cc4df216205117641f75ecb45539fd6.ctex"]
+dest_files=["res://.godot/imported/copper-ridge.png-8cc4df216205117641f75ecb45539fd6.bptc.ctex", "res://.godot/imported/copper-ridge.png-8cc4df216205117641f75ecb45539fd6.astc.ctex"]
 
 [params]
 

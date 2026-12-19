@@ -968,6 +968,14 @@ func _draw_needle_occlusion() -> void:
 	var band := Rect2(map.position.x + map.size.x * 0.15, map.position.y + map.size.y * 0.42, map.size.x * 0.70, 28)
 	draw_rect(band, Color(0.12, 0.10, 0.08, 0.55))
 	draw_line(band.position, band.position + Vector2(band.size.x, 0), Color(0.25, 0.22, 0.18, 0.7), 3.0)
+# The optimized plates are fit and centered on a common canvas. Draw only the
+# original image area, leaving gameplay in its existing traced coordinates.
+func _fitted_plate_rect(plate: Texture2D, original: Vector2, region: Rect2) -> Rect2:
+	var canvas := plate.get_size()
+	var fit := minf(canvas.x / original.x, canvas.y / original.y)
+	var offset := (canvas - original * fit) * 0.5
+	return Rect2(offset + region.position * fit, region.size * fit)
+
 func _draw_course_plate(plate: Texture2D, source: Rect2) -> void:
 	var map := map_bounds()
 	if green_zoom <= 1.0:
@@ -1000,28 +1008,28 @@ func _scenery() -> void:
 		elif g.hole_index == 9:
 			_draw_course_plate(CraterPlate, Rect2(Vector2.ZERO, CraterPlate.get_size()))
 		elif g.hole_index == 8:
-			_draw_course_plate(GalePlate, Rect2(Vector2.ZERO, GalePlate.get_size()))
+			_draw_course_plate(GalePlate, _fitted_plate_rect(GalePlate, GaleBluff.SIZE, Rect2(Vector2.ZERO, GaleBluff.SIZE)))
 		elif g.hole_index == 7:
-			_draw_course_plate(CedarPlate, Rect2(Vector2.ZERO, CedarPlate.get_size()))
+			_draw_course_plate(CedarPlate, _fitted_plate_rect(CedarPlate, CedarRun.SIZE, Rect2(Vector2.ZERO, CedarRun.SIZE)))
 		elif g.hole_index == 6:
-			_draw_course_plate(PinewaterPlate, Rect2(Vector2.ZERO, PinewaterPlate.get_size()))
+			_draw_course_plate(PinewaterPlate, _fitted_plate_rect(PinewaterPlate, PinewaterIsle.SIZE, Rect2(Vector2.ZERO, PinewaterIsle.SIZE)))
 		elif g.hole_index == 5:
-			_draw_course_plate(HemlockPlate, Rect2(Vector2.ZERO, HemlockPlate.get_size()))
+			_draw_course_plate(HemlockPlate, _fitted_plate_rect(HemlockPlate, HemlockFork.SIZE, Rect2(Vector2.ZERO, HemlockFork.SIZE)))
 		elif g.hole_index == 4:
-			_draw_course_plate(QuarryPlate, Rect2(Vector2.ZERO, QuarryPlate.get_size()))
+			_draw_course_plate(QuarryPlate, _fitted_plate_rect(QuarryPlate, QuarryShelf.SIZE, Rect2(Vector2.ZERO, QuarryShelf.SIZE)))
 		elif g.hole_index == 3:
-			_draw_course_plate(AlderPlate, Rect2(Vector2.ZERO, AlderPlate.get_size()))
+			_draw_course_plate(AlderPlate, _fitted_plate_rect(AlderPlate, AlderCrossing.SIZE, Rect2(Vector2.ZERO, AlderCrossing.SIZE)))
 		elif g.hole_index == 2:
-			_draw_course_plate(CopperPlate, Rect2(Vector2.ZERO, CopperPlate.get_size()))
+			_draw_course_plate(CopperPlate, _fitted_plate_rect(CopperPlate, CopperRidge.SIZE, Rect2(Vector2.ZERO, CopperRidge.SIZE)))
 		elif g.hole_index == 1:
-			_draw_course_plate(MirrorPlate, Rect2(Vector2.ZERO, MirrorPlate.get_size()))
+			_draw_course_plate(MirrorPlate, _fitted_plate_rect(MirrorPlate, MirrorPond.SIZE, Rect2(Vector2.ZERO, MirrorPond.SIZE)))
 		else:
-			_draw_course_plate(PinePlate, CourseArtwork)
+			_draw_course_plate(PinePlate, _fitted_plate_rect(PinePlate, PineBend.ART_SIZE, CourseArtwork))
 		panel(stage, Rect2(5, 5, 315, 550), IllustratedInk, IllustratedEdge, 10)
 		panel(stage, IllustratedShot, IllustratedInk, IllustratedEdge, 4)
 		var plate := _shot_background()
 		if plate == PinePlate:
-			stage.draw_texture_rect_region(plate, IllustratedShot.grow(-2), ShotArtwork)
+			stage.draw_texture_rect_region(plate, IllustratedShot.grow(-2), _fitted_plate_rect(plate, PineBend.ART_SIZE, ShotArtwork))
 		else:
 			var crop := plate.get_size()
 			crop.x = crop.y * (IllustratedShot.size.x - 4.0) / (IllustratedShot.size.y - 4.0)

@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dnv6bwcsl5d72"
-path="res://.godot/imported/mirror-pond.png-fe53c90bd2752f41e6eccdf99d154bed.ctex"
+path.bptc="res://.godot/imported/mirror-pond.png-fe53c90bd2752f41e6eccdf99d154bed.bptc.ctex"
+path.astc="res://.godot/imported/mirror-pond.png-fe53c90bd2752f41e6eccdf99d154bed.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/mirror-pond.png"
-dest_files=["res://.godot/imported/mirror-pond.png-fe53c90bd2752f41e6eccdf99d154bed.ctex"]
+dest_files=["res://.godot/imported/mirror-pond.png-fe53c90bd2752f41e6eccdf99d154bed.bptc.ctex", "res://.godot/imported/mirror-pond.png-fe53c90bd2752f41e6eccdf99d154bed.astc.ctex"]
 
 [params]
 

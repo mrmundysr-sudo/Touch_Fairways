@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://brbbe4dr2b00v"
-path="res://.godot/imported/bunker-shot-view.png-b77d869b237b7363e5f4d2420aa48c2e.ctex"
+path.bptc="res://.godot/imported/bunker-shot-view.png-b77d869b237b7363e5f4d2420aa48c2e.bptc.ctex"
+path.astc="res://.godot/imported/bunker-shot-view.png-b77d869b237b7363e5f4d2420aa48c2e.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/bunker-shot-view.png"
-dest_files=["res://.godot/imported/bunker-shot-view.png-b77d869b237b7363e5f4d2420aa48c2e.ctex"]
+dest_files=["res://.godot/imported/bunker-shot-view.png-b77d869b237b7363e5f4d2420aa48c2e.bptc.ctex", "res://.godot/imported/bunker-shot-view.png-b77d869b237b7363e5f4d2420aa48c2e.astc.ctex"]
 
 [params]
 

@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://7jn5k7a6i326"
-path="res://.godot/imported/gale-bluff.png-e89b5bd8d4447090047d30ac5dd03db3.ctex"
+path.bptc="res://.godot/imported/gale-bluff.png-e89b5bd8d4447090047d30ac5dd03db3.bptc.ctex"
+path.astc="res://.godot/imported/gale-bluff.png-e89b5bd8d4447090047d30ac5dd03db3.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/gale-bluff.png"
-dest_files=["res://.godot/imported/gale-bluff.png-e89b5bd8d4447090047d30ac5dd03db3.ctex"]
+dest_files=["res://.godot/imported/gale-bluff.png-e89b5bd8d4447090047d30ac5dd03db3.bptc.ctex", "res://.godot/imported/gale-bluff.png-e89b5bd8d4447090047d30ac5dd03db3.astc.ctex"]
 
 [params]
 

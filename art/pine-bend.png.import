@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bq3k1gbw2anf4"
-path="res://.godot/imported/pine-bend.png-0d7d414e74421fd50ef1893ea9ad5967.ctex"
+path.bptc="res://.godot/imported/pine-bend.png-0d7d414e74421fd50ef1893ea9ad5967.bptc.ctex"
+path.astc="res://.godot/imported/pine-bend.png-0d7d414e74421fd50ef1893ea9ad5967.astc.ctex"
 metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/pine-bend.png"
-dest_files=["res://.godot/imported/pine-bend.png-0d7d414e74421fd50ef1893ea9ad5967.ctex"]
+dest_files=["res://.godot/imported/pine-bend.png-0d7d414e74421fd50ef1893ea9ad5967.bptc.ctex", "res://.godot/imported/pine-bend.png-0d7d414e74421fd50ef1893ea9ad5967.astc.ctex"]
 
 [params]
 
