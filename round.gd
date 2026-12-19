@@ -1,5 +1,6 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const DownlookRidge = preload("res://downlook_ridge.gd")
 const SandstoneDivide = preload("res://sandstone_divide.gd")
 const OpenWater = preload("res://open_water.gd")
 const Stonebridge = preload("res://stonebridge_crossing.gd")
@@ -51,7 +52,9 @@ const HOLES: Array[Dictionary] = [
 	{"name":"Open Water","par":3,"tee":Vector2.ZERO,
 	"cup":(OpenWater.CUP - OpenWater.TEE) / OpenWater.PIXELS_PER_YARD,"wind":Vector2(2,-2)},
 	{"name":"Sandstone Divide","par":5,"tee":Vector2.ZERO,
-	"cup":(SandstoneDivide.CUP - SandstoneDivide.TEE) / SandstoneDivide.PIXELS_PER_YARD,"wind":Vector2(-3,1)}
+	"cup":(SandstoneDivide.CUP - SandstoneDivide.TEE) / SandstoneDivide.PIXELS_PER_YARD,"wind":Vector2(-3,1)},
+	{"name":"Downlook Ridge","par":4,"tee":Vector2.ZERO,
+	"cup":(DownlookRidge.CUP - DownlookRidge.TEE) / DownlookRidge.PIXELS_PER_YARD,"wind":Vector2(-2,3)}
 ]
 const CLUBS: Array[Dictionary] = [
 	{"name":"Driver","range":250.0,"lift":39.0,"roll":0.115},
@@ -69,6 +72,7 @@ const MISS_RANGE := 0.25
 const CONTACT_TIME := 0.39
 var pinewater_isle := PinewaterIsle.new()
 var cedar_run := CedarRun.new()
+var downlook_ridge := DownlookRidge.new()
 var sandstone_divide := SandstoneDivide.new()
 var open_water := OpenWater.new()
 var stonebridge := Stonebridge.new()
@@ -219,6 +223,7 @@ func _set_defaults() -> void:
 			10: landing_target = Stonebridge.art_to_world(Stonebridge.LANDING)
 			11: landing_target = OpenWater.art_to_world(OpenWater.LANDING)
 			12: landing_target = SandstoneDivide.art_to_world(SandstoneDivide.LANDING)
+			13: landing_target = DownlookRidge.art_to_world(DownlookRidge.LANDING)
 		if landing_target != Vector2.ZERO:
 			aim = (landing_target - ball).normalized()
 			aim_yards = ball.distance_to(landing_target)
@@ -343,6 +348,7 @@ func _course_terrain() -> RefCounted:
 		10: return stonebridge
 		11: return open_water
 		12: return sandstone_divide
+		13: return downlook_ridge
 	return null
 
 func tree_canopy(p: Vector2) -> Vector2:
