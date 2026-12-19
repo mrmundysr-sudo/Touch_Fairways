@@ -1,5 +1,6 @@
 extends RefCounted
 ## World units are yards. Drawing and input projections are kept in the scene.
+const Stonebridge = preload("res://stonebridge_crossing.gd")
 const CraterShelf = preload("res://crater_shelf.gd")
 const GaleBluff = preload("res://gale_bluff.gd")
 const CedarRun = preload("res://cedar_run.gd")
@@ -42,7 +43,9 @@ const HOLES: Array[Dictionary] = [
 	{"name":"Gale Bluff","par":4,"tee":Vector2.ZERO,
 	"cup":(GaleBluff.CUP - GaleBluff.TEE) / GaleBluff.PIXELS_PER_YARD,"wind":Vector2(15,-14)},
 	{"name":"Crater Shelf","par":4,"tee":Vector2.ZERO,
-	"cup":(CraterShelf.CUP - CraterShelf.TEE) / CraterShelf.PIXELS_PER_YARD,"wind":Vector2(4,-2)}
+	"cup":(CraterShelf.CUP - CraterShelf.TEE) / CraterShelf.PIXELS_PER_YARD,"wind":Vector2(4,-2)},
+	{"name":"Stonebridge Crossing","par":4,"tee":Vector2.ZERO,
+	"cup":(Stonebridge.CUP - Stonebridge.TEE) / Stonebridge.PIXELS_PER_YARD,"wind":Vector2(2,-1)}
 ]
 const CLUBS: Array[Dictionary] = [
 	{"name":"Driver","range":250.0,"lift":39.0,"roll":0.115},
@@ -60,6 +63,7 @@ const MISS_RANGE := 0.25
 const CONTACT_TIME := 0.39
 var pinewater_isle := PinewaterIsle.new()
 var cedar_run := CedarRun.new()
+var stonebridge := Stonebridge.new()
 var crater_shelf := CraterShelf.new()
 var gale_bluff := GaleBluff.new()
 var pine_bend := PineBend.new()
@@ -200,8 +204,8 @@ func next_hole() -> void:
 func _set_defaults() -> void:
 	aim_yards = 0.0
 	aim = (cup() - ball).normalized()
-	if hole_index == 9 and strokes == 0 and ball == hole()["tee"]:
-		var landing_target := CraterShelf.art_to_world(CraterShelf.LANDING)
+	if hole_index in [9, 10] and strokes == 0 and ball == hole()["tee"]:
+		var landing_target := CraterShelf.art_to_world(CraterShelf.LANDING) if hole_index == 9 else Stonebridge.art_to_world(Stonebridge.LANDING)
 		aim = (landing_target - ball).normalized()
 		aim_yards = ball.distance_to(landing_target)
 		club = 0
@@ -322,6 +326,7 @@ func _course_terrain() -> RefCounted:
 		7: return cedar_run
 		8: return gale_bluff
 		9: return crater_shelf
+		10: return stonebridge
 	return null
 
 func tree_canopy(p: Vector2) -> Vector2:

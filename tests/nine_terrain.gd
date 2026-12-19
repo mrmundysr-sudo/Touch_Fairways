@@ -1,6 +1,7 @@
 extends SceneTree
 const Pinewater = preload("res://pinewater_isle.gd")
 const Cedar = preload("res://cedar_run.gd")
+const Stonebridge = preload("res://stonebridge_crossing.gd")
 const Crater = preload("res://crater_shelf.gd")
 const Gale = preload("res://gale_bluff.gd")
 
@@ -48,5 +49,13 @@ func verify() -> void:
 	sample(crater, Crater, Vector2(710, 771), "Out of bounds")
 	assert(crater.elevation_feet(Crater.art_to_world(Crater.LANDING)) > crater.elevation_feet(Vector2.ZERO) + 50.0)
 	assert(crater.elevation_feet(Crater.art_to_world(Vector2(1050, 240))) > crater.elevation_feet(Crater.art_to_world(Crater.LANDING)))
+	var crossing := Stonebridge.new()
+	sample(crossing, Stonebridge, Stonebridge.TEE, "Fairway")
+	sample(crossing, Stonebridge, Stonebridge.LANDING, "Fairway")
+	sample(crossing, Stonebridge, Stonebridge.CUP, "Green")
+	sample(crossing, Stonebridge, Vector2(1250, 155), "Bunker")
+	sample(crossing, Stonebridge, Vector2(825, 430), "Rough")
+	sample(crossing, Stonebridge, Vector2(825, 560), "Water")
+	assert(crossing.elevation_feet(Stonebridge.art_to_world(Vector2(825, 430))) > 20.0)
 	print("Approved geometry verified: all nine additions' tee/cup distances, terrain, Gale direct carry and short water, hills and tree footprints.")
 	quit()

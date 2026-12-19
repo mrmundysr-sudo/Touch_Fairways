@@ -1,7 +1,7 @@
 extends RefCounted
 ## Numbered, idempotent match payload. Quantized i16 coordinates (1/32 yard).
 const Round = preload("res://round.gd")
-const COURSE_VERSION := 4 # Ten-hole course set.
+const COURSE_VERSION := 5 # Eleven-hole course set.
 const SIZE := 14
 const PENALTY := 1
 const HOLED := 2

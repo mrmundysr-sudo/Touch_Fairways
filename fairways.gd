@@ -19,14 +19,16 @@ const AlderPlate = preload("res://art/alder-crossing.png")
 const CopperRidge = preload("res://copper_ridge.gd")
 const CopperPlate = preload("res://art/copper-ridge.png")
 const PortraitCourseMap := Rect2(402, 0, 481, 560)
-const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+const IllustratedHoles := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 const PinewaterIsle = preload("res://pinewater_isle.gd")
 const PinewaterPlate = preload("res://art/pinewater-isle.png")
 const CedarRun = preload("res://cedar_run.gd")
 const CedarPlate = preload("res://art/cedar-run.png")
+const Stonebridge = preload("res://stonebridge_crossing.gd")
+const StonebridgePlate = preload("res://art/stonebridge-crossing.webp")
 const CraterShelf = preload("res://crater_shelf.gd")
 const CraterPlate = preload("res://art/crater-shelf.webp")
-const CraterMap := Rect2(402, 99.625, 481, 360.75)
+const LandscapeCourseMap := Rect2(402, 99.625, 481, 360.75)
 const GaleBluff = preload("res://gale_bluff.gd")
 const GalePlate = preload("res://art/gale-bluff.png")
 const BunkerShot = preload("res://art/bunker-shot-view.png")
@@ -595,7 +597,9 @@ func _base_world(p: Vector2) -> Vector2:
 	if g.hole_index == 8:
 		return PortraitCourseMap.position + GaleBluff.world_to_art(p) * PortraitCourseMap.size / GaleBluff.SIZE
 	if g.hole_index == 9:
-		return CraterMap.position + CraterShelf.world_to_art(p) * CraterMap.size / CraterShelf.SIZE
+		return LandscapeCourseMap.position + CraterShelf.world_to_art(p) * LandscapeCourseMap.size / CraterShelf.SIZE
+	if g.hole_index == 10:
+		return LandscapeCourseMap.position + Stonebridge.world_to_art(p) * LandscapeCourseMap.size / Stonebridge.SIZE
 	return WorldOrigin + p * Scale
 
 func _base_screen_to_world(point: Vector2) -> Vector2:
@@ -618,12 +622,14 @@ func _base_screen_to_world(point: Vector2) -> Vector2:
 	if g.hole_index == 8:
 		return GaleBluff.art_to_world((point - PortraitCourseMap.position) * GaleBluff.SIZE / PortraitCourseMap.size)
 	if g.hole_index == 9:
-		return CraterShelf.art_to_world((point - CraterMap.position) * CraterShelf.SIZE / CraterMap.size)
+		return CraterShelf.art_to_world((point - LandscapeCourseMap.position) * CraterShelf.SIZE / LandscapeCourseMap.size)
+	if g.hole_index == 10:
+		return Stonebridge.art_to_world((point - LandscapeCourseMap.position) * Stonebridge.SIZE / LandscapeCourseMap.size)
 	return (point - WorldOrigin) / Scale
 
 func map_bounds() -> Rect2:
-	if g.hole_index == 9:
-		return CraterMap
+	if g.hole_index in [9, 10]:
+		return LandscapeCourseMap
 	return PortraitCourseMap if g.hole_index != 0 else IllustratedMap
 
 func text(where: Vector2, s: String, size: int, tint: Color = Paper) -> void:
@@ -664,7 +670,9 @@ func _draw_course_plate(plate: Texture2D, source: Rect2) -> void:
 func _scenery() -> void:
 	if g.hole_index in IllustratedHoles:
 		stage.draw_rect(Rect2(Vector2.ZERO, Screen), IllustratedInk)
-		if g.hole_index == 9:
+		if g.hole_index == 10:
+			_draw_course_plate(StonebridgePlate, Rect2(Vector2.ZERO, StonebridgePlate.get_size()))
+		elif g.hole_index == 9:
 			_draw_course_plate(CraterPlate, Rect2(Vector2.ZERO, CraterPlate.get_size()))
 		elif g.hole_index == 8:
 			_draw_course_plate(GalePlate, Rect2(Vector2.ZERO, GalePlate.get_size()))
@@ -1103,7 +1111,7 @@ func _draw_score() -> void:
 	for i in range(g.scores.size()):
 		var score: int = g.scores[i]
 		var h := Round.HOLES[i]
-		var y := 185.0 + i * 21.0
+		var y := 185.0 + i * 19.0
 		text(Vector2(523,y),"%d   %s" % [i+1,h["name"]],17)
 		right(Vector2(869,y),"%d  /  PAR %d" % [score,h["par"]],15,Light)
 		total += score
