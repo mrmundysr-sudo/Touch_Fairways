@@ -13,6 +13,7 @@ An original, offline, illustrated Godot 4.7.2 golf game, separate from Rustwater
 | 7 | Pinewater Isle | 3 | 163 yards from the top tee to an island green; short in the lake costs a stroke and returns the ball to the tee |
 | 8 | Cedar Run | 4 | 365 yards, the wide left lane avoids the long diagonal bunker; the fairway-facing shot off the tee clears the near-tee canopy |
 | 9 | Gale Bluff | 4 | 288 yards, 90-foot drop, strong crosswind; drive the green with compensation or play two shots via the left shore |
+| 10 | Crater Shelf | 4 | 329 yards, uphill carry from an isolated tee to the fairway, then around a raised volcanic lake |
 
 ## Controls
 Play in landscape. Drag the gold circle to aim and choose distance; tapping the course does not move aim. Tap the club name to cycle clubs. The gold power mark is a flat, dry, clean-lie reference for the chosen distance, not a promise. Adjust for the separate elevation and wind readouts and any carry penalty shown. Full power remains available. The white tick is the contact point, not the power recommendation.
@@ -23,7 +24,7 @@ Water at touchdown is resolved before rollout. At full power the driver gains or
 
 Bunker carry penalties are 10/20/30% for clean/partly buried/buried. Rough penalties are 5/10/20% for light/regular/deep. They are applied before wind and elevation. The Shot View shows the approved bunker or lime green plate based on the current settled lie; the photo reaction still takes over at contact. Tree clusters have traced footprints and canopy heights. Above-canopy shots clear, shallow clips reduce carry, and harder hits drop the ball. Marked under-branch lanes can pass lower trajectories.
 
-After hole nine the scorecard shows all nine scores against par 34. Play Again returns to Pine Bend. Settings and selfies are retained; nine-hole scores are kept separately from the previous three- and six-hole boards. Both online players need the nine-hole build; older builds use an incompatible course version.
+After hole ten the scorecard shows all ten scores against par 38. Play Again returns to Pine Bend. Settings and selfies are retained. Ten-hole scores have their own board. Both online players need the ten-hole build.
 
 ## Verify and build
 Import this directory, not the parent project, in Godot 4.7.2. Import textures before running scripts. The following tests run headless from this directory:
